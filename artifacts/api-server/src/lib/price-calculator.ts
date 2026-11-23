@@ -26,6 +26,11 @@ export async function getPriceDefaults(client: Pick<typeof db, "select"> = db) {
   const [row] = await client.select().from(priceCalculatorSettingsTable)
     .where(eq(priceCalculatorSettingsTable.id, 1)).limit(1);
   return row
-    ? { contingencyPercent: row.contingencyPercent, marginPercent: row.marginPercent, updatedAt: row.updatedAt }
-    : { ...DEFAULT_PRICE_PERCENTAGES, updatedAt: null };
+    ? { contingencyPercent: row.contingencyPercent, marginPercent: row.marginPercent, usdToGbpRate: row.usdToGbpRate ?? null, updatedAt: row.updatedAt }
+    : { ...DEFAULT_PRICE_PERCENTAGES, usdToGbpRate: null, updatedAt: null };
+}
+
+export function validExchangeRate(rate: unknown): rate is string {
+  return typeof rate === "string" && rate.length <= 24 &&
+    /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(rate) && Number(rate) > 0;
 }

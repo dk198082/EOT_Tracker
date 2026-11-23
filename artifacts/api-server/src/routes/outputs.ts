@@ -18,6 +18,7 @@ import { calculateDesignEstimate, DEFAULT_DESIGN_FORMULA, getDesignFormula } fro
 import { calculateAssemblyEstimate, DEFAULT_ASSEMBLY_FORMULA, getAssemblyFormula } from "../lib/assembly-formula";
 import type { User } from "@workspace/db";
 import { validateReviewRisk, reviewRiskValues } from "../lib/review-risk";
+import { formulaCurrency, FormulaNotConfiguredError, getRequestFormulaEntity } from "../lib/formula-entity";
 
 const router = Router({ mergeParams: true });
 
@@ -56,6 +57,7 @@ router.get("/engineering-output", requireAuth, async (req, res, next) => {
       docLeadtime: row.docLeadtime,
       estimatedDesignHours: row.estimatedDesignHours,
       designCost: row.designCost,
+      designCostCurrency: row.designCostCurrency ?? "USD",
       designLeadTimeWeeks: row.designLeadTimeWeeks,
       pnGuidance: row.pnGuidance,
       riskScore: row.riskScore,
@@ -104,6 +106,8 @@ router.put("/engineering-output", requireAuth, async (req, res, next) => {
     if (riskError) { res.status(400).json({ error: riskError }); return; }
 
     const hoursChanged = existing?.estimatedDesignHours !== estimatedDesignHours;
+    const entity = hoursChanged && estimatedDesignHours !== null && !existing?.estimatedDesignHours
+      ? await getRequestFormulaEntity(id) : undefined;
     const formula = hoursChanged && estimatedDesignHours !== null
       ? existing?.designHourlyRate && existing.designHoursPerWeek && existing.designCapacityFactor
         ? {
@@ -113,10 +117,14 @@ router.put("/engineering-output", requireAuth, async (req, res, next) => {
           }
         : existing?.estimatedDesignHours
           ? DEFAULT_DESIGN_FORMULA
-          : await getDesignFormula()
+          : await getDesignFormula(entity)
       : null;
     const calculated = formula && estimatedDesignHours !== null
-      ? calculateDesignEstimate(estimatedDesignHours, formula)
+      ? {
+          ...calculateDesignEstimate(estimatedDesignHours, formula),
+          designCostCurrency: existing?.estimatedDesignHours
+            ? existing.designCostCurrency ?? "USD" : formulaCurrency(entity),
+        }
       : {};
     if (!isWholeMoney(req.body.costEstimate, true)) {
       res.status(400).json({ error: "Cost Estimate must be a non-negative whole-number amount" });
@@ -138,7 +146,7 @@ router.put("/engineering-output", requireAuth, async (req, res, next) => {
       costEstimateCurrency: "Cost Estimate Currency",
       docLeadtime: "Doc Lead Time",
       estimatedDesignHours: "Estimated Design hours",
-      ...(formula ? { designCost: "Design Cost", designLeadTimeWeeks: "Design Lead Time (weeks)" } : {}),
+      ...(formula ? { designCost: "Design Cost", designCostCurrency: "Design Cost Currency", designLeadTimeWeeks: "Design Lead Time (weeks)" } : {}),
       pnGuidance: "P/N Guidance",
       riskScore: "Risk Score",
       riskNotes: "Risk Notes",
@@ -181,6 +189,7 @@ router.put("/engineering-output", requireAuth, async (req, res, next) => {
       docLeadtime: row.docLeadtime,
       estimatedDesignHours: row.estimatedDesignHours,
       designCost: row.designCost,
+      designCostCurrency: row.designCostCurrency ?? "USD",
       designLeadTimeWeeks: row.designLeadTimeWeeks,
       pnGuidance: row.pnGuidance,
       riskScore: row.riskScore,
@@ -189,6 +198,9 @@ router.put("/engineering-output", requireAuth, async (req, res, next) => {
       createdAt: row.createdAt,
     });
   } catch (err) {
+    if (err instanceof FormulaNotConfiguredError) {
+      res.status(422).json({ error: err.message }); return;
+    }
     next(err);
   }
 });
@@ -281,6 +293,8 @@ router.put("/production-output", requireAuth, async (req, res, next) => {
     if (riskError) { res.status(400).json({ error: riskError }); return; }
 
     const hoursChanged = existing?.assemblyTimeHours !== assemblyTimeHours;
+    const entity = hoursChanged && assemblyTimeHours !== null && !existing?.assemblyTimeHours
+      ? await getRequestFormulaEntity(id) : undefined;
     const formula = hoursChanged && assemblyTimeHours !== null
       ? existing?.assemblyHourlyRate && existing.assemblyHoursPerWeek && existing.assemblyCapacityFactor
         ? {
@@ -290,10 +304,13 @@ router.put("/production-output", requireAuth, async (req, res, next) => {
           }
         : existing?.assemblyTimeHours
           ? DEFAULT_ASSEMBLY_FORMULA
-          : await getAssemblyFormula()
+          : await getAssemblyFormula(entity)
       : null;
     const calculated = formula && assemblyTimeHours !== null
-      ? calculateAssemblyEstimate(assemblyTimeHours, formula)
+      ? calculateAssemblyEstimate(assemblyTimeHours, formula,
+          existing?.assemblyTimeHours
+            ? existing.assemblyCostCurrency === "GBP" ? "GBP" : "USD"
+            : formulaCurrency(entity))
       : {};
     const incoming = {
       mfgLeadtime: nullify(req.body.mfgLeadtime),
@@ -366,6 +383,9 @@ router.put("/production-output", requireAuth, async (req, res, next) => {
       createdAt: row.createdAt,
     });
   } catch (err) {
+    if (err instanceof FormulaNotConfiguredError) {
+      res.status(422).json({ error: err.message }); return;
+    }
     next(err);
   }
 });

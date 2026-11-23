@@ -24,6 +24,7 @@ import { sendTransitionEmails } from "../lib/email";
 import { getSplitFamilyMetadata } from "../lib/splitFamily";
 import { calculateDesignEstimate, getDesignFormula } from "../lib/design-formula";
 import { calculateAssemblyEstimate, getAssemblyFormula } from "../lib/assembly-formula";
+import { formulaCurrency, FormulaNotConfiguredError } from "../lib/formula-entity";
 import { validateReviewRisk, reviewRiskValues } from "../lib/review-risk";
 import { acceptanceCalendarDate, calculateReviewDueDate } from "../lib/review-schedule";
 import { allocateEtoNumber } from "../lib/eto-number";
@@ -508,7 +509,10 @@ router.post("/", requireAuth, async (req, res, next) => {
       }
 
       if (body.decision === "engineering-quote-ready") {
-        const calculated = calculateDesignEstimate(body.engineeringEstimatedDesignHours!, await getDesignFormula());
+        const calculated = {
+          ...calculateDesignEstimate(body.engineeringEstimatedDesignHours!, await getDesignFormula(eto.entity, tx)),
+          designCostCurrency: formulaCurrency(eto.entity),
+        };
         const risk = body.engineeringRiskScore === undefined ? {}
           : reviewRiskValues(body.engineeringRiskScore, body.engineeringRiskNotes);
         await tx
@@ -535,7 +539,8 @@ router.post("/", requireAuth, async (req, res, next) => {
       }
 
       if (body.decision === "production-approve") {
-        const calculated = calculateAssemblyEstimate(body.productionAssemblyTimeHours!, await getAssemblyFormula());
+        const calculated = calculateAssemblyEstimate(body.productionAssemblyTimeHours!,
+          await getAssemblyFormula(eto.entity, tx), formulaCurrency(eto.entity));
         const risk = body.productionRiskScore === undefined ? {}
           : reviewRiskValues(body.productionRiskScore, body.productionRiskNotes);
         await tx
@@ -544,7 +549,7 @@ router.post("/", requireAuth, async (req, res, next) => {
             etoRequestId: id,
             procurementCost: body.productionProcurementCost,
             ...risk,
-            procurementCostCurrency: body.productionProcurementCostCurrency ?? "USD",
+            procurementCostCurrency: body.productionProcurementCostCurrency ?? formulaCurrency(eto.entity),
             procurementLeadTime: body.productionProcurementLeadTime,
             assemblyTimeHours: body.productionAssemblyTimeHours,
             ...calculated,
@@ -555,7 +560,7 @@ router.post("/", requireAuth, async (req, res, next) => {
             set: {
               procurementCost: body.productionProcurementCost,
               ...risk,
-              procurementCostCurrency: body.productionProcurementCostCurrency ?? "USD",
+              procurementCostCurrency: body.productionProcurementCostCurrency ?? formulaCurrency(eto.entity),
               procurementLeadTime: body.productionProcurementLeadTime,
               assemblyTimeHours: body.productionAssemblyTimeHours,
               ...calculated,
@@ -572,7 +577,7 @@ router.post("/", requireAuth, async (req, res, next) => {
           .values({
             etoRequestId: id,
             marketPrice: body.artMarketPrice ?? null,
-            marketPriceCurrency: body.artMarketPriceCurrency ?? "USD",
+            marketPriceCurrency: body.artMarketPriceCurrency ?? formulaCurrency(eto.entity),
             marketLeadtime: body.artMarketLeadtime ?? null,
             ...description,
             notes: body.artNotes ?? null,
@@ -581,7 +586,7 @@ router.post("/", requireAuth, async (req, res, next) => {
             target: artFinalOutputsTable.etoRequestId,
             set: {
               marketPrice: body.artMarketPrice ?? null,
-              marketPriceCurrency: body.artMarketPriceCurrency ?? "USD",
+              marketPriceCurrency: body.artMarketPriceCurrency ?? formulaCurrency(eto.entity),
               marketLeadtime: body.artMarketLeadtime ?? null,
               ...description,
               notes: body.artNotes ?? null,
@@ -647,7 +652,7 @@ router.post("/", requireAuth, async (req, res, next) => {
         dueDate: updated.dueDate,
         quoteNumber: updated.quoteNumber,
         finalReview: body.decision === "art-final-quote" ? {
-          price: body.artMarketPrice, currency: body.artMarketPriceCurrency ?? "USD",
+          price: body.artMarketPrice, currency: body.artMarketPriceCurrency ?? formulaCurrency(eto.entity),
           leadTime: body.artMarketLeadtime, description: body.artQuoteDescription?.trim(),
           notes: body.artNotes ?? null,
         } : undefined,
@@ -656,6 +661,10 @@ router.post("/", requireAuth, async (req, res, next) => {
     }
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : String(err);
+    if (err instanceof FormulaNotConfiguredError) {
+      res.status(422).json({ error: msg });
+      return;
+    }
     if (msg.startsWith("Role ") && msg.includes("not allowed")) {
       res.status(403).json({ error: msg });
       return;

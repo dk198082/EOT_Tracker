@@ -1,6 +1,7 @@
 import { db, designFormulaSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { isWholeMoney, calculateWholeCost } from "./money";
+import { formulaSettingsId, requireFormulaRate } from "./formula-entity";
 
 export type DesignFormula = {
   hourlyRate: string;
@@ -14,12 +15,16 @@ export const DEFAULT_DESIGN_FORMULA: DesignFormula = {
   capacityFactor: "0.35",
 };
 
-export async function getDesignFormula(): Promise<DesignFormula & { updatedAt: Date | null }> {
-  const [row] = await db.select().from(designFormulaSettingsTable)
-    .where(eq(designFormulaSettingsTable.id, 1)).limit(1);
+export function defaultDesignFormula(entity?: string | null): DesignFormula {
+  return entity === "TOUK" ? { ...DEFAULT_DESIGN_FORMULA, hourlyRate: "" } : DEFAULT_DESIGN_FORMULA;
+}
+
+export async function getDesignFormula(entity?: string | null, client: Pick<typeof db, "select"> = db): Promise<DesignFormula & { updatedAt: Date | null }> {
+  const [row] = await client.select().from(designFormulaSettingsTable)
+    .where(eq(designFormulaSettingsTable.id, formulaSettingsId(entity))).limit(1);
   return row
     ? { hourlyRate: row.hourlyRate, hoursPerWeek: row.hoursPerWeek, capacityFactor: row.capacityFactor, updatedAt: row.updatedAt }
-    : { ...DEFAULT_DESIGN_FORMULA, updatedAt: null };
+    : { ...defaultDesignFormula(entity), updatedAt: null };
 }
 
 export function parseDesignFormula(value: unknown): DesignFormula | null {
@@ -43,6 +48,7 @@ export function parseDesignFormula(value: unknown): DesignFormula | null {
 }
 
 export function calculateDesignEstimate(hours: string, formula: DesignFormula) {
+  requireFormulaRate(formula.hourlyRate, "design");
   const designCost = Number(hours) * Number(formula.hourlyRate);
   const designLeadTimeWeeks = Number(hours) / Number(formula.hoursPerWeek) / Number(formula.capacityFactor);
   if (!Number.isFinite(designCost) || !Number.isFinite(designLeadTimeWeeks) ||

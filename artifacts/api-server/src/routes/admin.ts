@@ -1,14 +1,25 @@
-import { Router } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { Router, type RequestHandler } from "express";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
 import { send as sendTestEmail } from "../lib/email";
 import { db, designFormulaChangesTable, designFormulaSettingsTable, assemblyFormulaChangesTable, assemblyFormulaSettingsTable, type User } from "@workspace/db";
 import { isAdminLike } from "../lib/roles";
-import { DEFAULT_DESIGN_FORMULA, getDesignFormula, parseDesignFormula } from "../lib/design-formula";
-import { DEFAULT_ASSEMBLY_FORMULA, getAssemblyFormula, parseAssemblyFormula } from "../lib/assembly-formula";
+import { defaultDesignFormula, getDesignFormula, parseDesignFormula } from "../lib/design-formula";
+import { defaultAssemblyFormula, getAssemblyFormula, parseAssemblyFormula } from "../lib/assembly-formula";
+import { formulaSettingsId, type FormulaEntity } from "../lib/formula-entity";
 import { EMAIL_NOTIFICATIONS, getEmailNotificationSettings, updateEmailNotificationSetting, updateAllEmailNotificationSettings } from "../lib/notification-settings";
 
 const router = Router();
+
+const requireFormulaEntity: RequestHandler = (req, res, next) => {
+  const entity = req.query.entity ?? "TOUS";
+  if (entity !== "TOUS" && entity !== "TOUK") {
+    res.status(400).json({ error: "Formula entity must be TOUS or TOUK" });
+    return;
+  }
+  res.locals.formulaEntity = entity;
+  next();
+};
 
 router.get("/email-notifications", requireAuth, async (_req, res, next) => {
   if (!isAdminLike((res.locals.dbUser as User).role)) {
@@ -55,20 +66,20 @@ router.put("/email-notifications/:notificationType", requireAuth, async (req, re
   } catch (err) { next(err); }
 });
 
-router.get("/design-formula", requireAuth, async (_req, res, next) => {
+router.get("/design-formula", requireAuth, requireFormulaEntity, async (_req, res, next) => {
   const actor = res.locals.dbUser as User;
   if (!isAdminLike(actor.role)) {
     res.status(403).json({ error: "Admin access required" });
     return;
   }
   try {
-    res.json(await getDesignFormula());
+    res.json(await getDesignFormula(res.locals.formulaEntity));
   } catch (err) {
     next(err);
   }
 });
 
-router.get("/design-formula/history", requireAuth, async (req, res, next) => {
+router.get("/design-formula/history", requireAuth, requireFormulaEntity, async (req, res, next) => {
   const actor = res.locals.dbUser as User;
   if (!isAdminLike(actor.role)) {
     res.status(403).json({ error: "Admin access required" });
@@ -84,13 +95,14 @@ router.get("/design-formula/history", requireAuth, async (req, res, next) => {
     // Compare with the stored timestamp, not a JS Date reconstructed from the response:
     // PostgreSQL timestamps can have finer precision than JavaScript milliseconds.
     const cursor = rawCursor === undefined ? undefined : Number(rawCursor);
-    const query = db.select().from(designFormulaChangesTable);
-    const page = await (cursor === undefined
-      ? query.orderBy(desc(designFormulaChangesTable.changedAt), desc(designFormulaChangesTable.id)).limit(21)
-      : query.where(sql`(${designFormulaChangesTable.changedAt}, ${designFormulaChangesTable.id}) <
+    const entity = res.locals.formulaEntity as FormulaEntity;
+    const page = await db.select().from(designFormulaChangesTable)
+      .where(and(eq(designFormulaChangesTable.entity, entity),
+        cursor === undefined ? undefined : sql`(${designFormulaChangesTable.changedAt}, ${designFormulaChangesTable.id}) <
           (select ${designFormulaChangesTable.changedAt}, ${designFormulaChangesTable.id}
-           from ${designFormulaChangesTable} where ${designFormulaChangesTable.id} = ${cursor})`)
-        .orderBy(desc(designFormulaChangesTable.changedAt), desc(designFormulaChangesTable.id)).limit(21));
+           from ${designFormulaChangesTable} where ${designFormulaChangesTable.id} = ${cursor}
+             and ${designFormulaChangesTable.entity} = ${entity})`))
+      .orderBy(desc(designFormulaChangesTable.changedAt), desc(designFormulaChangesTable.id)).limit(21);
     const rows = page.slice(0, 20);
     res.json({ items: rows.map((row) => ({
       id: row.id,
@@ -114,7 +126,7 @@ router.get("/design-formula/history", requireAuth, async (req, res, next) => {
   }
 });
 
-router.put("/design-formula", requireAuth, async (req, res, next) => {
+router.put("/design-formula", requireAuth, requireFormulaEntity, async (req, res, next) => {
   const actor = res.locals.dbUser as User;
   if (!isAdminLike(actor.role)) {
     res.status(403).json({ error: "Admin access required" });
@@ -126,24 +138,28 @@ router.put("/design-formula", requireAuth, async (req, res, next) => {
     return;
   }
   try {
+    const entity = res.locals.formulaEntity as FormulaEntity;
+    const settingsId = formulaSettingsId(entity);
+    const defaults = defaultDesignFormula(entity);
     const row = await db.transaction(async (tx) => {
-      // Serialize updates even when the singleton settings row has not yet been created.
+      // Serialize updates even when the entity's settings row has not yet been created.
       await tx.execute(sql`select pg_advisory_xact_lock(681204)`);
       const [current] = await tx.select().from(designFormulaSettingsTable)
-        .where(eq(designFormulaSettingsTable.id, 1)).limit(1);
-      const previous = current ?? DEFAULT_DESIGN_FORMULA;
+        .where(eq(designFormulaSettingsTable.id, settingsId)).limit(1);
+      const previous = current ?? defaults;
       if (previous.hourlyRate === formula.hourlyRate &&
           previous.hoursPerWeek === formula.hoursPerWeek &&
           previous.capacityFactor === formula.capacityFactor) {
-        return current ?? { ...DEFAULT_DESIGN_FORMULA, updatedAt: null };
+        return current ?? { ...defaults, updatedAt: null };
       }
       const [updated] = await tx.insert(designFormulaSettingsTable)
-        .values({ id: 1, ...formula })
+        .values({ id: settingsId, ...formula })
         .onConflictDoUpdate({
           target: designFormulaSettingsTable.id,
           set: { ...formula, updatedAt: new Date() },
         }).returning();
       await tx.insert(designFormulaChangesTable).values({
+        entity,
         actorUserId: actor.id,
         actorName: actor.name,
         actorEmail: actor.email,
@@ -167,20 +183,20 @@ router.put("/design-formula", requireAuth, async (req, res, next) => {
   }
 });
 
-router.get("/assembly-formula", requireAuth, async (_req, res, next) => {
+router.get("/assembly-formula", requireAuth, requireFormulaEntity, async (_req, res, next) => {
   const actor = res.locals.dbUser as User;
   if (!isAdminLike(actor.role)) {
     res.status(403).json({ error: "Admin access required" });
     return;
   }
   try {
-    res.json(await getAssemblyFormula());
+    res.json(await getAssemblyFormula(res.locals.formulaEntity));
   } catch (err) {
     next(err);
   }
 });
 
-router.get("/assembly-formula/history", requireAuth, async (_req, res, next) => {
+router.get("/assembly-formula/history", requireAuth, requireFormulaEntity, async (_req, res, next) => {
   const actor = res.locals.dbUser as User;
   if (!isAdminLike(actor.role)) {
     res.status(403).json({ error: "Admin access required" });
@@ -188,6 +204,7 @@ router.get("/assembly-formula/history", requireAuth, async (_req, res, next) => 
   }
   try {
     const rows = await db.select().from(assemblyFormulaChangesTable)
+      .where(eq(assemblyFormulaChangesTable.entity, res.locals.formulaEntity))
       .orderBy(desc(assemblyFormulaChangesTable.changedAt), desc(assemblyFormulaChangesTable.id));
     res.json(rows.map((row) => ({
       id: row.id,
@@ -211,7 +228,7 @@ router.get("/assembly-formula/history", requireAuth, async (_req, res, next) => 
   }
 });
 
-router.put("/assembly-formula", requireAuth, async (req, res, next) => {
+router.put("/assembly-formula", requireAuth, requireFormulaEntity, async (req, res, next) => {
   const actor = res.locals.dbUser as User;
   if (!isAdminLike(actor.role)) {
     res.status(403).json({ error: "Admin access required" });
@@ -223,23 +240,27 @@ router.put("/assembly-formula", requireAuth, async (req, res, next) => {
     return;
   }
   try {
+    const entity = res.locals.formulaEntity as FormulaEntity;
+    const settingsId = formulaSettingsId(entity);
+    const defaults = defaultAssemblyFormula(entity);
     const row = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(681205)`);
       const [current] = await tx.select().from(assemblyFormulaSettingsTable)
-        .where(eq(assemblyFormulaSettingsTable.id, 1)).limit(1);
-      const previous = current ?? DEFAULT_ASSEMBLY_FORMULA;
+        .where(eq(assemblyFormulaSettingsTable.id, settingsId)).limit(1);
+      const previous = current ?? defaults;
       if (previous.hourlyRate === formula.hourlyRate &&
           previous.hoursPerWeek === formula.hoursPerWeek &&
           previous.capacityFactor === formula.capacityFactor) {
-        return current ?? { ...DEFAULT_ASSEMBLY_FORMULA, updatedAt: null };
+        return current ?? { ...defaults, updatedAt: null };
       }
       const [updated] = await tx.insert(assemblyFormulaSettingsTable)
-        .values({ id: 1, ...formula })
+        .values({ id: settingsId, ...formula })
         .onConflictDoUpdate({
           target: assemblyFormulaSettingsTable.id,
           set: { ...formula, updatedAt: new Date() },
         }).returning();
       await tx.insert(assemblyFormulaChangesTable).values({
+        entity,
         actorUserId: actor.id,
         actorName: actor.name,
         actorEmail: actor.email,

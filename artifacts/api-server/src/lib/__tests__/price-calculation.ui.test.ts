@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculatePrice } from "../../../../eto-tracker/src/lib/price-calculation";
+import { calculateEntityPrice, calculatePrice } from "../../../../eto-tracker/src/lib/price-calculation";
 
 const costs = (a: string | null, b: string | null, c: string | null) => [
   { value: a, currency: "USD" }, { value: b, currency: "USD" }, { value: c, currency: "USD" },
@@ -70,5 +70,37 @@ describe("Price Calculator arithmetic", () => {
     const gbp = costs("100", "100", "100").map((cost) => ({ ...cost, currency: "GBP" })) as
       [{ value: string; currency: string }, { value: string; currency: string }, { value: string; currency: string }];
     expect(calculatePrice(gbp, "10", "55")?.currency).toBe("GBP");
+  });
+});
+
+describe("Entity quote pricing", () => {
+  it("shows both currencies and suggests USD for TOUS", () => {
+    const result = calculateEntityPrice(costs("1000", "500", "500"), "10", "55", "USD", "0.80");
+    expect(result.proposed).toEqual({ USD: "3410", GBP: "2728" });
+    expect(result.suggestion).toEqual({ salesPrice: "3410", currency: "USD" });
+  });
+
+  it("rounds the final converted price half-up and suggests GBP for TOUK", () => {
+    const result = calculateEntityPrice(costs("5", "0", "0"), "0", "0", "GBP", "0.50");
+    expect(result.proposed).toEqual({ USD: "5", GBP: "3" });
+    expect(result.suggestion).toEqual({ salesPrice: "3", currency: "GBP" });
+  });
+
+  it("converts USD procurement to GBP before applying markups for TOUK", () => {
+    const result = calculateEntityPrice([
+      { value: "100", currency: "GBP" }, { value: "100", currency: "USD" },
+      { value: "20", currency: "GBP" },
+    ], "10", "50", "GBP", "0.8");
+    expect(result.convertedCosts).toBe(true);
+    expect(result.proposed).toEqual({ GBP: "330", USD: "413" });
+    expect(result.suggestion).toEqual({ salesPrice: "330", currency: "GBP" });
+  });
+
+  it("never suggests a quote from unconverted or unsupported costs", () => {
+    expect(calculateEntityPrice(costs("100", "50", "20"), "0", "0", "GBP", null).suggestion).toBeNull();
+    expect(calculateEntityPrice([
+      { value: "100", currency: "GBP" }, { value: "100", currency: "EUR" },
+      { value: "20", currency: "GBP" },
+    ], "0", "0", "GBP", "0.8")).toMatchObject({ proposed: {}, suggestion: null, price: { multiCurrency: true } });
   });
 });

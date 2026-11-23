@@ -6,7 +6,7 @@ import {
 } from "@workspace/db";
 import { requireAuth } from "../middlewares/requireAuth";
 import { hasRole, isAdminLike } from "../lib/roles";
-import { getPriceDefaults, parsePricePercentages } from "../lib/price-calculator";
+import { getPriceDefaults, parsePricePercentages, validExchangeRate } from "../lib/price-calculator";
 
 const router = Router();
 const invalidPercentages = "Contingency % and Margin % are required and must be numbers from 0 to 100";
@@ -26,14 +26,19 @@ router.put("/admin/price-calculator", requireAuth, async (req, res, next) => {
   }
   const values = parsePricePercentages(req.body);
   if (!values) { res.status(422).json({ error: invalidPercentages }); return; }
+  const rate = req.body.usdToGbpRate;
+  if (rate !== undefined && rate !== null && !validExchangeRate(rate)) {
+    res.status(422).json({ error: "GBP per 1 USD must be a positive decimal of up to 24 characters" }); return;
+  }
+  const settings = { ...values, ...(rate !== undefined ? { usdToGbpRate: rate as string | null } : {}) };
   try {
     const [row] = await db.insert(priceCalculatorSettingsTable)
-      .values({ id: 1, ...values })
+      .values({ id: 1, ...settings })
       .onConflictDoUpdate({
         target: priceCalculatorSettingsTable.id,
-        set: { ...values, updatedAt: new Date() },
+        set: { ...settings, updatedAt: new Date() },
       }).returning();
-    res.json({ ...values, updatedAt: row.updatedAt });
+    res.json({ ...values, usdToGbpRate: row.usdToGbpRate ?? null, updatedAt: row.updatedAt });
   } catch (err) { next(err); }
 });
 
@@ -48,12 +53,14 @@ router.get("/eto-requests/:id/price-calculator", requireAuth, async (req, res, n
     if (!eto) { res.status(404).json({ error: "ETO request not found" }); return; }
     const [saved] = await db.select().from(etoPriceCalculatorTable)
       .where(eq(etoPriceCalculatorTable.etoRequestId, id)).limit(1);
+    const defaults = await getPriceDefaults();
     res.json(saved ? {
       contingencyPercent: saved.contingencyPercent,
       marginPercent: saved.marginPercent,
+      usdToGbpRate: defaults.usdToGbpRate,
       updatedAt: saved.updatedAt,
       saved: true,
-    } : { ...await getPriceDefaults(), saved: false });
+    } : { ...defaults, saved: false });
   } catch (err) { next(err); }
 });
 
@@ -78,7 +85,8 @@ router.put("/eto-requests/:id/price-calculator", requireAuth, async (req, res, n
       }
       const [existing] = await tx.select().from(etoPriceCalculatorTable)
         .where(eq(etoPriceCalculatorTable.etoRequestId, id)).limit(1);
-      const previous = existing ?? await getPriceDefaults(tx);
+      const defaults = await getPriceDefaults(tx);
+      const previous = existing ?? defaults;
       const [row] = await tx.insert(etoPriceCalculatorTable)
         .values({ etoRequestId: id, ...values })
         .onConflictDoUpdate({
@@ -96,7 +104,7 @@ router.put("/eto-requests/:id/price-calculator", requireAuth, async (req, res, n
         simulatedRole: res.locals.simulatedRole ?? null,
         changes,
       });
-      return { status: 200, body: { ...values, updatedAt: row.updatedAt, saved: true } };
+      return { status: 200, body: { ...values, usdToGbpRate: defaults.usdToGbpRate, updatedAt: row.updatedAt, saved: true } };
     });
     res.status(result.status).json(result.body);
   } catch (err) { next(err); }
