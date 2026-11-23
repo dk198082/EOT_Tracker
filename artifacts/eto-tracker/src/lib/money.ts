@@ -44,9 +44,10 @@ export function formatHistoryMoney(
   const fields: Record<string, string> = {
     "Budget Range": "Budget Currency", "Cost Estimate": "Cost Estimate Currency",
     "Procurement Cost": "Procurement Cost Currency", "Assembly Cost": "Assembly Cost Currency",
+    "Design Cost": "Design Cost Currency",
     "Market Price": "Market Price Currency",
   };
-  if (field === "Design Cost" || field.includes("Hourly Rate")) return formatMoney(value);
+  if (field.includes("Hourly Rate")) return formatMoney(value);
   const currencyField = fields[field];
   if (!currencyField) return value;
   let currency = currentCurrencies[`${row.section}:${currencyField}`] ?? "USD";

@@ -151,6 +151,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
     "request:Budget Currency": eto?.budgetCurrency ?? "USD",
     "engineering:Cost Estimate Currency": engOutput?.costEstimateCurrency ?? "USD",
     "production:Procurement Cost Currency": prodOutput?.procurementCostCurrency ?? "USD",
+    "engineering:Design Cost Currency": engOutput?.designCostCurrency ?? "USD",
     "production:Assembly Cost Currency": prodOutput?.assemblyCostCurrency ?? "USD",
     "art-final:Market Price Currency": artFinalOutput?.marketPriceCurrency ?? "USD",
   };
@@ -483,12 +484,19 @@ export default function EtoDetail({ id }: EtoDetailProps) {
               key={id}
               etoId={id}
               archived={eto.archived}
+              quoteCurrency={eto.entity === "TOUK" ? "GBP" : "USD"}
               onSalesPriceChange={handleSalesPriceChange}
               leadTimes={leadTimes}
               canEdit={!eto.archived && (me?.role === "art" || me?.role === "superuser")}
-              design={{ value: engOutput?.designCost, currency: "USD", loading: engOutputLoading, error: !!engOutputError && engOutputError.status !== 404 }}
-              procure={{ value: prodOutput?.procurementCost, currency: prodOutput?.procurementCostCurrency ?? "USD", loading: prodOutputLoading, error: !!prodOutputError && prodOutputError.status !== 404 }}
-              assembly={{ value: prodOutput?.assemblyCost, currency: prodOutput?.assemblyCostCurrency ?? "USD", loading: prodOutputLoading, error: !!prodOutputError && prodOutputError.status !== 404 }}
+              design={eto.includeEngineeringReview === false && eto.includeProductionReview !== false && !eto.archived
+                ? { value: "0", currency: prodOutput?.assemblyCostCurrency ?? (eto.entity === "TOUK" ? "GBP" : "USD") }
+                : { value: engOutput?.designCost, currency: engOutput?.designCostCurrency ?? "USD", loading: engOutputLoading, error: !!engOutputError && engOutputError.status !== 404 }}
+              procure={eto.includeProductionReview === false && eto.includeEngineeringReview !== false && !eto.archived
+                ? { value: "0", currency: engOutput?.designCostCurrency ?? (eto.entity === "TOUK" ? "GBP" : "USD") }
+                : { value: prodOutput?.procurementCost, currency: prodOutput?.procurementCostCurrency ?? "USD", loading: prodOutputLoading, error: !!prodOutputError && prodOutputError.status !== 404 }}
+              assembly={eto.includeProductionReview === false && eto.includeEngineeringReview !== false && !eto.archived
+                ? { value: "0", currency: engOutput?.designCostCurrency ?? (eto.entity === "TOUK" ? "GBP" : "USD") }
+                : { value: prodOutput?.assemblyCost, currency: prodOutput?.assemblyCostCurrency ?? "USD", loading: prodOutputLoading, error: !!prodOutputError && prodOutputError.status !== 404 }}
               engineeringRisk={{ score: engOutput?.riskScore, notes: engOutput?.riskNotes, loading: engOutputLoading, error: !!engOutputError && engOutputError.status !== 404 }}
               productionRisk={{ score: prodOutput?.riskScore, notes: prodOutput?.riskNotes, loading: prodOutputLoading, error: !!prodOutputError && prodOutputError.status !== 404 }}
             />
@@ -972,7 +980,7 @@ function WorkflowActions({
   if (stage === "production-review" && (isSuperUser || userRole === "production" || userRole === "eng-prod")) {
     stageActions = productionOutputLoading
       ? <Skeleton className="h-24 w-full" />
-      : <ProductionActions onTransition={onTransition} isPending={isPending} includeEngineeringReview={eto.includeEngineeringReview} previousOutput={productionOutput} reassign={<ReassignReview eto={eto} department="production" disabled={isPending} />} />;
+      : <ProductionActions onTransition={onTransition} isPending={isPending} includeEngineeringReview={eto.includeEngineeringReview} defaultCurrency={eto.entity === "TOUK" ? "GBP" : "USD"} previousOutput={productionOutput} reassign={<ReassignReview eto={eto} department="production" disabled={isPending} />} />;
   }
 
   if (stage === "art-final-review" && (isSuperUser || userRole === "art")) {
@@ -984,6 +992,7 @@ function WorkflowActions({
         includeProductionReview={eto.includeProductionReview}
         engineeringReviewCompleted={engineeringReviewCompleted}
         previousOutput={artFinalOutput}
+        defaultCurrency={eto.entity === "TOUK" ? "GBP" : "USD"}
         suggestedPrice={suggestedPrice}
         suggestedLeadTime={suggestedLeadTime}
       />
@@ -1528,10 +1537,10 @@ function validNonNegativeInput(value: string): boolean {
   return !!value.trim() && Number.isFinite(Number(value)) && Number(value) >= 0;
 }
 
-function ProductionActions({ onTransition, isPending, includeEngineeringReview, previousOutput, reassign }: { onTransition: (d: TransitionInput) => void; isPending: boolean; includeEngineeringReview: boolean; previousOutput?: ProductionOutput; reassign: React.ReactNode }) {
+function ProductionActions({ onTransition, isPending, includeEngineeringReview, defaultCurrency, previousOutput, reassign }: { onTransition: (d: TransitionInput) => void; isPending: boolean; includeEngineeringReview: boolean; defaultCurrency: Currency; previousOutput?: ProductionOutput; reassign: React.ReactNode }) {
   const [action, setAction] = useState<string | null>(null);
   const [procurementCost, setProcurementCost] = useState(moneyInputValue(previousOutput?.procurementCost));
-  const [procurementCostCurrency, setProcurementCostCurrency] = useState<Currency>(previousOutput?.procurementCostCurrency ?? "USD");
+  const [procurementCostCurrency, setProcurementCostCurrency] = useState<Currency>(previousOutput?.procurementCost != null ? previousOutput.procurementCostCurrency ?? defaultCurrency : defaultCurrency);
   const [procurementLeadTime, setProcurementLeadTime] = useState(previousOutput?.procurementLeadTime ?? "");
   const [assemblyTimeHours, setAssemblyTimeHours] = useState(previousOutput?.assemblyTimeHours ?? "");
   const [notes, setNotes] = useState(previousOutput?.notes ?? "");
@@ -1654,6 +1663,7 @@ function ArtFinalActions({
   includeProductionReview,
   engineeringReviewCompleted,
   previousOutput,
+  defaultCurrency,
   suggestedPrice,
   suggestedLeadTime,
 }: {
@@ -1663,6 +1673,7 @@ function ArtFinalActions({
   includeProductionReview: boolean;
   engineeringReviewCompleted: boolean;
   previousOutput?: ArtFinalOutput;
+  defaultCurrency: Currency;
   suggestedPrice: SalesPriceSuggestion | null;
   suggestedLeadTime: string | null;
 }) {
@@ -1670,9 +1681,10 @@ function ArtFinalActions({
   // Quote overrides belong to this form only, never to calculator assumptions.
   const [marketPriceOverride, setMarketPriceOverride] = useState<string | null>(null);
   const [currencyOverride, setCurrencyOverride] = useState<Currency | null>(null);
-  const marketPrice = marketPriceOverride ?? suggestedPrice?.salesPrice ?? moneyInputValue(previousOutput?.marketPrice);
-  const marketPriceCurrency = currencyOverride ?? (suggestedPrice && !suggestedPrice.multiCurrency
-    ? suggestedPrice.currency as Currency : previousOutput?.marketPriceCurrency ?? "USD");
+  const savedPrice = moneyInputValue(previousOutput?.marketPrice);
+  const marketPrice = marketPriceOverride ?? (savedPrice || suggestedPrice?.salesPrice || "");
+  const marketPriceCurrency = currencyOverride ?? (savedPrice
+    ? previousOutput?.marketPriceCurrency ?? defaultCurrency : suggestedPrice?.currency ?? defaultCurrency);
   const [marketLeadtimeOverride, setMarketLeadtimeOverride] = useState<string | null>(null);
   const marketLeadtime = marketLeadtimeOverride ?? suggestedLeadTime ?? previousOutput?.marketLeadtime ?? "";
   const [quoteDescriptionOverride, setQuoteDescriptionOverride] = useState<string | null>(null);
@@ -1729,15 +1741,22 @@ function ArtFinalActions({
             <MoneyInput currency={marketPriceCurrency}
               className="h-9 rounded-none border-0 shadow-none focus-visible:ring-0"
               value={marketPrice}
-              onChange={(e) => setMarketPriceOverride(e.target.value)}
+              onChange={(e) => {
+                setMarketPriceOverride(e.target.value);
+                setCurrencyOverride(marketPriceCurrency);
+              }}
             />
-            <CurrencySelect value={marketPriceCurrency} onValueChange={setCurrencyOverride} />
+            <CurrencySelect value={marketPriceCurrency} onValueChange={(currency) => {
+              setCurrencyOverride(currency);
+              // A different currency requires a newly entered amount; don't relabel it.
+              if (currency !== marketPriceCurrency) setMarketPriceOverride("");
+            }} />
           </div>
           <p className="text-xs text-slate-500">
             Starts from the calculator Sales Price. You can override it without changing the calculator.
           </p>
-          {suggestedPrice?.multiCurrency && (
-            <p className="text-xs text-amber-700">The calculator combines currencies without conversion. Confirm the quote currency and Market Price.</p>
+          {!suggestedPrice && !savedPrice && (
+            <p className="text-xs text-slate-500">If the calculator can’t propose a price in {defaultCurrency}, enter the Market Price manually.</p>
           )}
         </div>
         <div className="space-y-1.5">
@@ -2319,7 +2338,7 @@ function EditableEngineeringOutput({
         {!editing ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             {output.estimatedDesignHours && <DetailField label="Estimated Design hours" value={output.estimatedDesignHours} />}
-            {output.designCost !== null && output.designCost !== undefined && <DetailField label="Design Cost" value={formatMoney(output.designCost)} />}
+            {output.designCost !== null && output.designCost !== undefined && <DetailField label="Design Cost" value={formatMoney(output.designCost, output.designCostCurrency ?? "USD")} />}
             {output.designLeadTimeWeeks !== null && output.designLeadTimeWeeks !== undefined && <DetailField label="Design Lead Time" value={`${output.designLeadTimeWeeks} weeks`} />}
             {output.estimatedDesignHours && !output.designCost && !output.designLeadTimeWeeks && (
               <p className="text-xs text-slate-500 sm:col-span-2">Design calculations were not recorded for this earlier Engineering review. Its existing result has not been changed.</p>

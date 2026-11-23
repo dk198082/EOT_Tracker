@@ -8,12 +8,13 @@ import { MoneyInput } from "@/components/MoneyInput";
 import { formatMoney, moneyInputValue } from "@/lib/money";
 import { Label } from "@/components/ui/label";
 
-export function DesignFormulaSettings() {
-  const { data, isLoading, isError, refetch } = useGetDesignFormula();
+export function DesignFormulaSettings({ entity }: { entity: "TOUS" | "TOUK" }) {
+  const currency = entity === "TOUK" ? "GBP" : "USD";
+  const { data, isLoading, isError, refetch } = useGetDesignFormula({ entity });
   const [historyCursors, setHistoryCursors] = useState<(number | undefined)[]>([undefined]);
   const historyPage = historyCursors.length;
   const { data: history, isPending: historyLoading, isFetching: historyFetching, isError: historyError, refetch: refetchHistory } =
-    useGetDesignFormulaHistory({ cursor: historyCursors[historyPage - 1] });
+    useGetDesignFormulaHistory({ entity, cursor: historyCursors[historyPage - 1] });
   const update = useUpdateDesignFormula();
   const queryClient = useQueryClient();
   const { toast } = useToast();
@@ -50,7 +51,7 @@ export function DesignFormulaSettings() {
     e.preventDefault();
     if (!valid || !changed) return;
     try {
-      await update.mutateAsync({ data: form! });
+      await update.mutateAsync({ data: form!, params: { entity } });
       setHistoryCursors([undefined]);
       await Promise.all([refetch(), queryClient.invalidateQueries({ queryKey: getGetDesignFormulaHistoryQueryKey() })]);
       toast({ title: "Design formula updated", description: "New Engineering Review completions will use these values." });
@@ -62,7 +63,7 @@ export function DesignFormulaSettings() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">Engineering design formula</h2>
+        <h2 className="text-lg font-semibold text-slate-900">{entity} — Engineering design formula</h2>
         <p className="mt-1 text-sm text-slate-500">
           X is taken from each request&apos;s Estimated Design hours. Change the values used for future calculations.
           Previously saved ETO results will not change.
@@ -71,29 +72,29 @@ export function DesignFormulaSettings() {
       <form onSubmit={handleSave} className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           <div className="space-y-2">
-            <Label htmlFor="design-hourly-rate" required>Design rate (USD per hour)</Label>
-            <MoneyInput id="design-hourly-rate" max="1000000000" value={form.hourlyRate}
+            <Label htmlFor={`design-hourly-rate-${entity}`} required>Design rate ({currency} per hour)</Label>
+            <MoneyInput id={`design-hourly-rate-${entity}`} currency={currency} max="1000000000" value={form.hourlyRate}
               onChange={(e) => setForm({ ...form, hourlyRate: e.target.value })} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="design-hours-per-week" required>Working hours per week</Label>
-            <Input id="design-hours-per-week" type="number" min="1" max="168" step="any" value={form.hoursPerWeek}
+            <Label htmlFor={`design-hours-per-week-${entity}`} required>Working hours per week</Label>
+            <Input id={`design-hours-per-week-${entity}`} type="number" min="1" max="168" step="any" value={form.hoursPerWeek}
               onChange={(e) => setForm({ ...form, hoursPerWeek: e.target.value })} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="design-capacity-factor" required>Design capacity factor</Label>
-            <Input id="design-capacity-factor" type="number" min="0.01" max="1" step="any" value={form.capacityFactor}
+            <Label htmlFor={`design-capacity-factor-${entity}`} required>Design capacity factor</Label>
+            <Input id={`design-capacity-factor-${entity}`} type="number" min="0.01" max="1" step="any" value={form.capacityFactor}
               onChange={(e) => setForm({ ...form, capacityFactor: e.target.value })} />
             <p className="text-xs text-slate-500">0.35 means 35% of weekly hours are available for design.</p>
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 border border-slate-100 p-4 text-sm text-slate-700 space-y-1">
-          <p><span className="font-medium">Design Cost (USD)</span> = X × hourly rate</p>
+          <p><span className="font-medium">Design Cost ({currency})</span> = X × hourly rate</p>
           <p><span className="font-medium">Design Lead Time (weeks)</span> = (X ÷ working hours per week) ÷ design capacity factor</p>
           {valid && (
             <p className="pt-2 text-slate-500">
               Example for X = 40 hours:{" "}
-              <strong className="text-slate-800">{formatMoney(String(40 * rate))}</strong>
+              <strong className="text-slate-800">{formatMoney(String(40 * rate), currency)}</strong>
               {" "}and <strong className="text-slate-800">{(40 / week / factor).toFixed(2)} weeks</strong>.
             </p>
           )}
@@ -118,7 +119,7 @@ export function DesignFormulaSettings() {
                   <p className="text-sm font-medium text-slate-900">{change.actorName} <span className="font-normal text-slate-500">({change.actorEmail})</span></p>
                   <time className="text-xs text-slate-500" dateTime={change.changedAt}>{new Date(change.changedAt).toLocaleString()}</time>
                   <div className="mt-2 grid gap-1 text-sm text-slate-700 sm:grid-cols-3">
-                    <p>Rate (USD/hr): <span className="font-medium">{formatMoney(change.previousValues.hourlyRate)} → {formatMoney(change.newValues.hourlyRate)}</span></p>
+                    <p>Rate ({currency}/hr): <span className="font-medium">{formatMoney(change.previousValues.hourlyRate, currency)} → {formatMoney(change.newValues.hourlyRate, currency)}</span></p>
                     <p>Hours/week: <span className="font-medium">{change.previousValues.hoursPerWeek} → {change.newValues.hoursPerWeek}</span></p>
                     <p>Capacity factor: <span className="font-medium">{change.previousValues.capacityFactor} → {change.newValues.capacityFactor}</span></p>
                   </div>

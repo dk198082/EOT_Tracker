@@ -1,5 +1,6 @@
 export type ReviewCost = { value?: string | null; currency?: string | null };
-export type SalesPriceSuggestion = { salesPrice: string; currency: string; multiCurrency: boolean };
+export type QuoteCurrency = "USD" | "GBP";
+export type SalesPriceSuggestion = { salesPrice: string; currency: QuoteCurrency };
 type Decimal = { numerator: bigint; denominator: bigint };
 
 function parseDecimal(value: string | null | undefined): Decimal | null {
@@ -70,4 +71,51 @@ export function calculatePrice(
     currency: multiCurrency ? "Multi-Currency" : currencies[0],
     multiCurrency,
   };
+}
+
+export function validExchangeRate(rate: unknown): rate is string {
+  return typeof rate === "string" && rate.length <= 24 &&
+    /^(?:\d+(?:\.\d+)?|\.\d+)$/.test(rate) && Number(rate) > 0;
+}
+
+function convert(amount: Decimal, from: QuoteCurrency, rate: Decimal): Decimal {
+  return from === "USD"
+    ? { numerator: amount.numerator * rate.numerator, denominator: amount.denominator * rate.denominator }
+    : { numerator: amount.numerator * rate.denominator, denominator: amount.denominator * rate.numerator };
+}
+
+const isQuoteCurrency = (currency: string): currency is QuoteCurrency => currency === "USD" || currency === "GBP";
+
+export function calculateEntityPrice(
+  costs: readonly [ReviewCost, ReviewCost, ReviewCost],
+  contingency: string,
+  margin: string,
+  quoteCurrency: QuoteCurrency,
+  exchangeRate?: string | null,
+) {
+  const rate = validExchangeRate(exchangeRate) ? parseDecimal(exchangeRate) : null;
+  const currencies = costs.map((cost) => cost.currency?.trim().toUpperCase() || "USD");
+  const convertedCosts = !!rate && currencies.every(isQuoteCurrency) && new Set(currencies).size > 1;
+  // Keep the original cost lines for display. Normalize USD/GBP costs only for
+  // arithmetic, before adding contingency and margin in the entity currency.
+  const normalize = (cost: ReviewCost, currency: string): ReviewCost => {
+    if (!convertedCosts || !rate || currency === quoteCurrency || !isQuoteCurrency(currency)) return cost;
+    const amount = parseDecimal(cost.value);
+    return { currency: quoteCurrency, value: amount ? String(wholeAmount(convert(amount, currency, rate))) : null };
+  };
+  const price = calculatePrice([
+    normalize(costs[0], currencies[0]), normalize(costs[1], currencies[1]), normalize(costs[2], currencies[2]),
+  ], contingency, margin);
+  const proposed: Partial<Record<QuoteCurrency, string>> = {};
+  if (price && isQuoteCurrency(price.currency)) {
+    const source = price.currency;
+    proposed[source] = price.salesPrice;
+    if (rate) {
+      const other = source === "USD" ? "GBP" : "USD";
+      proposed[other] = String(wholeAmount(convert({ numerator: BigInt(price.salesPrice), denominator: 1n }, source, rate)));
+    }
+  }
+  const salesPrice = proposed[quoteCurrency];
+  const suggestion: SalesPriceSuggestion | null = salesPrice === undefined ? null : { salesPrice, currency: quoteCurrency };
+  return { price, proposed, suggestion, convertedCosts, rateConfigured: rate !== null };
 }

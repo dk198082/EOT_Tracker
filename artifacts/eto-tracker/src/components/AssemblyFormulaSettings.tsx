@@ -7,9 +7,10 @@ import { MoneyInput } from "@/components/MoneyInput";
 import { formatMoney, moneyInputValue } from "@/lib/money";
 import { Label } from "@/components/ui/label";
 
-export function AssemblyFormulaSettings() {
-  const { data, isLoading, isError, refetch } = useGetAssemblyFormula();
-  const { data: history, isLoading: historyLoading, isError: historyError, refetch: refetchHistory } = useGetAssemblyFormulaHistory();
+export function AssemblyFormulaSettings({ entity }: { entity: "TOUS" | "TOUK" }) {
+  const currency = entity === "TOUK" ? "GBP" : "USD";
+  const { data, isLoading, isError, refetch } = useGetAssemblyFormula({ entity });
+  const { data: history, isLoading: historyLoading, isError: historyError, refetch: refetchHistory } = useGetAssemblyFormulaHistory({ entity });
   const update = useUpdateAssemblyFormula();
   const { toast } = useToast();
   const [form, setForm] = useState<AssemblyFormulaInput | null>(null);
@@ -45,7 +46,7 @@ export function AssemblyFormulaSettings() {
     e.preventDefault();
     if (!valid || !changed) return;
     try {
-      await update.mutateAsync({ data: form! });
+      await update.mutateAsync({ data: form!, params: { entity } });
       await Promise.all([refetch(), refetchHistory()]);
       toast({ title: "Assembly formula updated", description: "New Production Review completions will use these values." });
     } catch (err: any) {
@@ -56,7 +57,7 @@ export function AssemblyFormulaSettings() {
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-lg font-semibold text-slate-900">Production assembly formula</h2>
+        <h2 className="text-lg font-semibold text-slate-900">{entity} — Production assembly formula</h2>
         <p className="mt-1 text-sm text-slate-500">
           X is each request&apos;s Assembly Time (hours). Change the values used for future calculations.
           Previously saved ETO results will not change.
@@ -65,29 +66,29 @@ export function AssemblyFormulaSettings() {
       <form onSubmit={handleSave} className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6 shadow-sm space-y-5">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
           <div className="space-y-2">
-            <Label htmlFor="assembly-hourly-rate" required>Assembly rate (USD per hour)</Label>
-            <MoneyInput id="assembly-hourly-rate" max="1000000000" value={form.hourlyRate}
+            <Label htmlFor={`assembly-hourly-rate-${entity}`} required>Assembly rate ({currency} per hour)</Label>
+            <MoneyInput id={`assembly-hourly-rate-${entity}`} currency={currency} max="1000000000" value={form.hourlyRate}
               onChange={(e) => setForm({ ...form, hourlyRate: e.target.value })} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="assembly-hours-per-week" required>Working hours per week</Label>
-            <Input id="assembly-hours-per-week" type="number" min="1" max="168" step="any" value={form.hoursPerWeek}
+            <Label htmlFor={`assembly-hours-per-week-${entity}`} required>Working hours per week</Label>
+            <Input id={`assembly-hours-per-week-${entity}`} type="number" min="1" max="168" step="any" value={form.hoursPerWeek}
               onChange={(e) => setForm({ ...form, hoursPerWeek: e.target.value })} />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="assembly-capacity-factor" required>Assembly capacity factor</Label>
-            <Input id="assembly-capacity-factor" type="number" min="0.01" max="1" step="any" value={form.capacityFactor}
+            <Label htmlFor={`assembly-capacity-factor-${entity}`} required>Assembly capacity factor</Label>
+            <Input id={`assembly-capacity-factor-${entity}`} type="number" min="0.01" max="1" step="any" value={form.capacityFactor}
               onChange={(e) => setForm({ ...form, capacityFactor: e.target.value })} />
             <p className="text-xs text-slate-500">0.65 means 65% of weekly hours are available for assembly.</p>
           </div>
         </div>
         <div className="rounded-lg bg-slate-50 border border-slate-100 p-4 text-sm text-slate-700 space-y-1">
-          <p><span className="font-medium">Assembly Cost (USD)</span> = X × hourly rate</p>
+          <p><span className="font-medium">Assembly Cost ({currency})</span> = X × hourly rate</p>
           <p><span className="font-medium">Assembly Lead Time (weeks)</span> = (X ÷ working hours per week) ÷ assembly capacity factor</p>
           {valid && (
             <p className="pt-2 text-slate-500">
               Example for X = 40 hours:{" "}
-              <strong className="text-slate-800">{formatMoney(String(40 * rate))}</strong>
+              <strong className="text-slate-800">{formatMoney(String(40 * rate), currency)}</strong>
               {" "}and <strong className="text-slate-800">{(40 / week / factor).toFixed(2)} weeks</strong>.
             </p>
           )}
@@ -111,7 +112,7 @@ export function AssemblyFormulaSettings() {
                   <p className="text-sm font-medium text-slate-900">{change.actorName} <span className="font-normal text-slate-500">({change.actorEmail})</span></p>
                   <time className="text-xs text-slate-500" dateTime={change.changedAt}>{new Date(change.changedAt).toLocaleString()}</time>
                   <div className="mt-2 grid gap-1 text-sm text-slate-700 sm:grid-cols-3">
-                    <p>Rate (USD/hr): <span className="font-medium">{formatMoney(change.previousValues.hourlyRate)} → {formatMoney(change.newValues.hourlyRate)}</span></p>
+                    <p>Rate ({currency}/hr): <span className="font-medium">{formatMoney(change.previousValues.hourlyRate, currency)} → {formatMoney(change.newValues.hourlyRate, currency)}</span></p>
                     <p>Hours/week: <span className="font-medium">{change.previousValues.hoursPerWeek} → {change.newValues.hoursPerWeek}</span></p>
                     <p>Capacity factor: <span className="font-medium">{change.previousValues.capacityFactor} → {change.newValues.capacityFactor}</span></p>
                   </div>

@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { calculatePrice, type SalesPriceSuggestion } from "@/lib/price-calculation";
+import { calculateEntityPrice, type QuoteCurrency, type SalesPriceSuggestion } from "@/lib/price-calculation";
 import { formatMoney } from "@/lib/money";
 import { CalculatedLeadTime } from "@/components/CalculatedLeadTime";
 import type { ReviewLeadTimes } from "@/lib/lead-time-calculation";
@@ -24,6 +24,7 @@ interface Props {
   etoId: number;
   canEdit: boolean;
   archived?: boolean;
+  quoteCurrency: QuoteCurrency;
   design: Cost;
   procure: Cost;
   assembly: Cost;
@@ -96,7 +97,7 @@ function RiskNotesRow({ label, risk, testId }: { label: string; risk: ReviewRisk
   );
 }
 
-export function PriceCalculator({ etoId, canEdit, archived = false, design, procure, assembly, leadTimes, engineeringRisk = {}, productionRisk = {}, onSalesPriceChange }: Props) {
+export function PriceCalculator({ etoId, canEdit, archived = false, quoteCurrency, design, procure, assembly, leadTimes, engineeringRisk = {}, productionRisk = {}, onSalesPriceChange }: Props) {
   const qc = useQueryClient();
   const calc = useGetEtoPriceCalculator(etoId);
   const update = useUpdateEtoPriceCalculator();
@@ -114,16 +115,15 @@ export function PriceCalculator({ etoId, canEdit, archived = false, design, proc
   const loading = calc.isPending;
   const costsLoading = !!(design.loading || procure.loading || assembly.loading);
   const costsError = !!(design.error || procure.error || assembly.error);
-  const price = cur && valid && !loading && !loadErr && !costsLoading && !costsError
-    ? calculatePrice([design, procure, assembly], cur.c, cur.m)
+  const rate = archived ? null : calc.data?.usdToGbpRate;
+  const calculation = cur && valid && !loading && !loadErr && !costsLoading && !costsError
+    ? calculateEntityPrice([design, procure, assembly], cur.c, cur.m, quoteCurrency, rate)
     : null;
-  const salesPrice = price?.salesPrice;
-  const currency = price?.currency;
-  const multiCurrency = price?.multiCurrency;
+  const price = calculation?.price;
+  const salesPrice = calculation?.suggestion?.salesPrice;
   useEffect(() => {
-    onSalesPriceChange?.(salesPrice !== undefined && currency !== undefined && multiCurrency !== undefined
-      ? { salesPrice, currency, multiCurrency } : null);
-  }, [onSalesPriceChange, salesPrice, currency, multiCurrency]);
+    onSalesPriceChange?.(salesPrice !== undefined ? { salesPrice, currency: quoteCurrency } : null);
+  }, [onSalesPriceChange, salesPrice, quoteCurrency]);
 
   function save() {
     if (!cur || !valid) return;
@@ -212,8 +212,21 @@ export function PriceCalculator({ etoId, canEdit, archived = false, design, proc
             loading={loading || costsLoading} testId="text-contingency-cost" />
           <CalculatedRow label="Margin" value={price?.marginCost} currency={price?.currency}
             loading={loading || costsLoading} testId="text-margin-cost" />
-          <CalculatedRow label="Sales Price" value={price?.salesPrice} currency={price?.currency}
-            loading={loading || costsLoading} testId="text-sales-price" total />
+          {calculation?.proposed.USD !== undefined && calculation.proposed.GBP !== undefined ? (
+            <>
+              <CalculatedRow label="Proposed Sales Price (USD)" value={calculation.proposed.USD} currency="USD"
+                loading={false} testId="text-sales-price-usd" total />
+              <CalculatedRow label="Proposed Sales Price (GBP)" value={calculation.proposed.GBP} currency="GBP"
+                loading={false} testId="text-sales-price-gbp" total />
+              <p className="text-xs text-slate-500">
+                Rate: £{rate} per $1. {calculation.convertedCosts && `USD and GBP costs are converted to ${quoteCurrency} before adding contingency and margin. `}
+                Generate Quote starts in {quoteCurrency}.
+              </p>
+            </>
+          ) : (
+            <CalculatedRow label="Sales Price" value={price?.salesPrice} currency={price?.currency}
+              loading={loading || costsLoading} testId="text-sales-price" total />
+          )}
           {canEdit && !archived && !loading && !loadErr && (
             <div className="flex justify-end gap-2 pt-3">
               {changed && (
@@ -234,8 +247,14 @@ export function PriceCalculator({ etoId, canEdit, archived = false, design, proc
         </div>
         {price?.multiCurrency && (
           <p className="text-xs text-amber-700" data-testid="text-multi-currency-note">
-            Multi-Currency: amounts are added without conversion. ART must review.
+            Multi-Currency: this total adds amounts without conversion and will not prefill Generate Quote. Enter the quote price manually.
           </p>
+        )}
+        {!archived && price && !calculation?.rateConfigured && (
+          <p className="text-xs text-amber-700">Set the exchange rate in Admin → Price Calculator to see both proposed prices.</p>
+        )}
+        {!archived && price && calculation?.rateConfigured && !calculation.suggestion && (
+          <p className="text-xs text-amber-700">The exchange rate only converts USD and GBP. Enter the quote price manually for other currencies.</p>
         )}
         {!loading && !costsLoading && !loadErr && !price && (
           <p className="text-xs text-slate-500">

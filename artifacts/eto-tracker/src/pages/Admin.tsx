@@ -401,11 +401,13 @@ export default function Admin() {
           <TabsContent value="email-notifications" className="mt-0">
             <EmailNotificationSettings />
           </TabsContent>
-          <TabsContent value="design-formula" className="mt-0">
-            <DesignFormulaSettings />
+          <TabsContent value="design-formula" className="mt-0 space-y-10">
+            <DesignFormulaSettings entity="TOUS" />
+            <DesignFormulaSettings entity="TOUK" />
           </TabsContent>
-          <TabsContent value="assembly-formula" className="mt-0">
-            <AssemblyFormulaSettings />
+          <TabsContent value="assembly-formula" className="mt-0 space-y-10">
+            <AssemblyFormulaSettings entity="TOUS" />
+            <AssemblyFormulaSettings entity="TOUK" />
           </TabsContent>
           <TabsContent value="price-calculator" className="mt-0">
             <PriceCalculatorSettings />
