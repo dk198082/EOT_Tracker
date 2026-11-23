@@ -6,6 +6,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * Defaults to GBP for TOUK and USD otherwise.
+ */
 export type TransitionInputArtMarketPriceCurrency = typeof TransitionInputArtMarketPriceCurrency[keyof typeof TransitionInputArtMarketPriceCurrency];
 
 

@@ -5,9 +5,9 @@
  * ETO Tracker API
  * OpenAPI spec version: 0.1.0
  */
-import type { PriceCalculatorInput } from './priceCalculatorInput';
+import type { PriceCalculatorDefaultsInput } from './priceCalculatorDefaultsInput';
 
-export type PriceCalculatorDefaults = PriceCalculatorInput & ({
+export type PriceCalculatorDefaults = PriceCalculatorDefaultsInput & ({
   /** @nullable */
   updatedAt: Date | null;
 });

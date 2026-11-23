@@ -11,6 +11,7 @@ export const assemblyFormulaSettingsTable = crmSchema.table(ETO_TABLE_NAMES.asse
 
 export const assemblyFormulaChangesTable = crmSchema.table(ETO_TABLE_NAMES.assembly_formula_changes, {
   id: serial("id").primaryKey(),
+  entity: text("entity").notNull().default("TOUS"),
   actorUserId: integer("actor_user_id").notNull(),
   actorName: text("actor_name").notNull(),
   actorEmail: text("actor_email").notNull(),

@@ -51,13 +51,17 @@ import type {
   EtoRequestPatch,
   EtoSplitInput,
   EtoSplitResult,
+  GetAssemblyFormulaHistoryParams,
+  GetAssemblyFormulaParams,
   GetDesignFormulaHistoryParams,
+  GetDesignFormulaParams,
   GetReviewAssignmentDefaultsParams,
   HealthStatus,
   ListEtoRequestsParams,
   ListUsersParams,
   LogoutBrowserSessionParams,
   PriceCalculatorDefaults,
+  PriceCalculatorDefaultsInput,
   PriceCalculatorInput,
   ProductionOutput,
   ProductionOutputInput,
@@ -67,6 +71,8 @@ import type {
   ReviewReassignmentInput,
   StageTransition,
   TransitionInput,
+  UpdateAssemblyFormulaParams,
+  UpdateDesignFormulaParams,
   UploadUrlRequest,
   UploadUrlResponse,
   User,
@@ -3298,14 +3304,14 @@ export const getUpdatePriceCalculatorDefaultsUrl = () => {
 /**
  * @summary Save default Price Calculator percentages (Admin or SuperUser)
  */
-export const updatePriceCalculatorDefaults = async (priceCalculatorInput: PriceCalculatorInput, options?: Parameters<typeof customFetch>[1]): Promise<PriceCalculatorDefaults> => {
+export const updatePriceCalculatorDefaults = async (priceCalculatorDefaultsInput: PriceCalculatorDefaultsInput, options?: Parameters<typeof customFetch>[1]): Promise<PriceCalculatorDefaults> => {
 
   return customFetch<PriceCalculatorDefaults>(getUpdatePriceCalculatorDefaultsUrl(),
   {
     ...options,
     method: 'PUT',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(priceCalculatorInput)
+    body: JSON.stringify(priceCalculatorDefaultsInput)
   }
 );}
 
@@ -3314,8 +3320,8 @@ export const updatePriceCalculatorDefaults = async (priceCalculatorInput: PriceC
 
 
 export const getUpdatePriceCalculatorDefaultsMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, TError,{data: BodyType<PriceCalculatorInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, TError,{data: BodyType<PriceCalculatorInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, TError,{data: BodyType<PriceCalculatorDefaultsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, TError,{data: BodyType<PriceCalculatorDefaultsInput>}, TContext> => {
 
 const mutationKey = ['updatePriceCalculatorDefaults'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -3327,7 +3333,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, {data: BodyType<PriceCalculatorInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, {data: BodyType<PriceCalculatorDefaultsInput>}> = (props) => {
           const {data} = props ?? {};
 
           return  updatePriceCalculatorDefaults(data,requestOptions)
@@ -3341,18 +3347,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type UpdatePriceCalculatorDefaultsMutationResult = NonNullable<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>>
-    export type UpdatePriceCalculatorDefaultsMutationBody = BodyType<PriceCalculatorInput>
+    export type UpdatePriceCalculatorDefaultsMutationBody = BodyType<PriceCalculatorDefaultsInput>
     export type UpdatePriceCalculatorDefaultsMutationError = ErrorType<unknown>
 
     /**
  * @summary Save default Price Calculator percentages (Admin or SuperUser)
  */
 export const useUpdatePriceCalculatorDefaults = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, TError,{data: BodyType<PriceCalculatorInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>, TError,{data: BodyType<PriceCalculatorDefaultsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updatePriceCalculatorDefaults>>,
         TError,
-        {data: BodyType<PriceCalculatorInput>},
+        {data: BodyType<PriceCalculatorDefaultsInput>},
         TContext
       > => {
       return useMutation(getUpdatePriceCalculatorDefaultsMutationOptions(options));
@@ -3507,20 +3513,25 @@ export const useUpdateEtoPriceCalculator = <TError = ErrorType<unknown>,
       return useMutation(getUpdateEtoPriceCalculatorMutationOptions(options));
     }
 
-export const getGetDesignFormulaUrl = () => {
+export const getGetDesignFormulaUrl = (params?: GetDesignFormulaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
 
 
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/design-formula`
+  return stringifiedParams.length > 0 ? `/api/admin/design-formula?${stringifiedParams}` : `/api/admin/design-formula`
 }
 
 /**
  * @summary Get Engineering design cost and lead-time formula settings (Admin, SuperUser)
  */
-export const getDesignFormula = async ( options?: Parameters<typeof customFetch>[1]): Promise<DesignFormulaSettings> => {
+export const getDesignFormula = async (params?: GetDesignFormulaParams, options?: Parameters<typeof customFetch>[1]): Promise<DesignFormulaSettings> => {
 
-  return customFetch<DesignFormulaSettings>(getGetDesignFormulaUrl(),
+  return customFetch<DesignFormulaSettings>(getGetDesignFormulaUrl(params),
   {
     ...options,
     method: 'GET'
@@ -3533,23 +3544,23 @@ export const getDesignFormula = async ( options?: Parameters<typeof customFetch>
 
 
 
-export const getGetDesignFormulaQueryKey = () => {
+export const getGetDesignFormulaQueryKey = (params?: GetDesignFormulaParams,) => {
     return [
-    `/api/admin/design-formula`
+    `/api/admin/design-formula`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetDesignFormulaQueryOptions = <TData = Awaited<ReturnType<typeof getDesignFormula>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDesignFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetDesignFormulaQueryOptions = <TData = Awaited<ReturnType<typeof getDesignFormula>>, TError = ErrorType<void>>(params?: GetDesignFormulaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDesignFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetDesignFormulaQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetDesignFormulaQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDesignFormula>>> = ({ signal }) => getDesignFormula({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getDesignFormula>>> = ({ signal }) => getDesignFormula(params, { signal, ...requestOptions });
 
 
 
@@ -3567,11 +3578,11 @@ export type GetDesignFormulaQueryError = ErrorType<void>
  */
 
 export function useGetDesignFormula<TData = Awaited<ReturnType<typeof getDesignFormula>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDesignFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetDesignFormulaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getDesignFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetDesignFormulaQueryOptions(options)
+  const queryOptions = getGetDesignFormulaQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -3584,20 +3595,26 @@ export function useGetDesignFormula<TData = Awaited<ReturnType<typeof getDesignF
 
 
 
-export const getUpdateDesignFormulaUrl = () => {
+export const getUpdateDesignFormulaUrl = (params?: UpdateDesignFormulaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
 
 
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/design-formula`
+  return stringifiedParams.length > 0 ? `/api/admin/design-formula?${stringifiedParams}` : `/api/admin/design-formula`
 }
 
 /**
  * @summary Update formula constants for future Engineering estimates (Admin, SuperUser)
  */
-export const updateDesignFormula = async (designFormulaInput: DesignFormulaInput, options?: Parameters<typeof customFetch>[1]): Promise<DesignFormulaSettings> => {
+export const updateDesignFormula = async (designFormulaInput: DesignFormulaInput,
+    params?: UpdateDesignFormulaParams, options?: Parameters<typeof customFetch>[1]): Promise<DesignFormulaSettings> => {
 
-  return customFetch<DesignFormulaSettings>(getUpdateDesignFormulaUrl(),
+  return customFetch<DesignFormulaSettings>(getUpdateDesignFormulaUrl(params),
   {
     ...options,
     method: 'PUT',
@@ -3611,8 +3628,8 @@ export const updateDesignFormula = async (designFormulaInput: DesignFormulaInput
 
 
 export const getUpdateDesignFormulaMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDesignFormula>>, TError,{data: BodyType<DesignFormulaInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateDesignFormula>>, TError,{data: BodyType<DesignFormulaInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDesignFormula>>, TError,{data: BodyType<DesignFormulaInput>;params?: UpdateDesignFormulaParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateDesignFormula>>, TError,{data: BodyType<DesignFormulaInput>;params?: UpdateDesignFormulaParams}, TContext> => {
 
 const mutationKey = ['updateDesignFormula'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -3624,10 +3641,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDesignFormula>>, {data: BodyType<DesignFormulaInput>}> = (props) => {
-          const {data} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateDesignFormula>>, {data: BodyType<DesignFormulaInput>;params?: UpdateDesignFormulaParams}> = (props) => {
+          const {data,params} = props ?? {};
 
-          return  updateDesignFormula(data,requestOptions)
+          return  updateDesignFormula(data,params,requestOptions)
         }
 
 
@@ -3645,11 +3662,11 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Update formula constants for future Engineering estimates (Admin, SuperUser)
  */
 export const useUpdateDesignFormula = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDesignFormula>>, TError,{data: BodyType<DesignFormulaInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateDesignFormula>>, TError,{data: BodyType<DesignFormulaInput>;params?: UpdateDesignFormulaParams}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateDesignFormula>>,
         TError,
-        {data: BodyType<DesignFormulaInput>},
+        {data: BodyType<DesignFormulaInput>;params?: UpdateDesignFormulaParams},
         TContext
       > => {
       return useMutation(getUpdateDesignFormulaMutationOptions(options));
@@ -3740,20 +3757,25 @@ export function useGetDesignFormulaHistory<TData = Awaited<ReturnType<typeof get
 
 
 
-export const getGetAssemblyFormulaUrl = () => {
+export const getGetAssemblyFormulaUrl = (params?: GetAssemblyFormulaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
 
 
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/assembly-formula`
+  return stringifiedParams.length > 0 ? `/api/admin/assembly-formula?${stringifiedParams}` : `/api/admin/assembly-formula`
 }
 
 /**
  * @summary Get Assembly cost and lead-time formula settings (Admin, SuperUser)
  */
-export const getAssemblyFormula = async ( options?: Parameters<typeof customFetch>[1]): Promise<AssemblyFormulaSettings> => {
+export const getAssemblyFormula = async (params?: GetAssemblyFormulaParams, options?: Parameters<typeof customFetch>[1]): Promise<AssemblyFormulaSettings> => {
 
-  return customFetch<AssemblyFormulaSettings>(getGetAssemblyFormulaUrl(),
+  return customFetch<AssemblyFormulaSettings>(getGetAssemblyFormulaUrl(params),
   {
     ...options,
     method: 'GET'
@@ -3766,23 +3788,23 @@ export const getAssemblyFormula = async ( options?: Parameters<typeof customFetc
 
 
 
-export const getGetAssemblyFormulaQueryKey = () => {
+export const getGetAssemblyFormulaQueryKey = (params?: GetAssemblyFormulaParams,) => {
     return [
-    `/api/admin/assembly-formula`
+    `/api/admin/assembly-formula`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAssemblyFormulaQueryOptions = <TData = Awaited<ReturnType<typeof getAssemblyFormula>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetAssemblyFormulaQueryOptions = <TData = Awaited<ReturnType<typeof getAssemblyFormula>>, TError = ErrorType<void>>(params?: GetAssemblyFormulaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAssemblyFormulaQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetAssemblyFormulaQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssemblyFormula>>> = ({ signal }) => getAssemblyFormula({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssemblyFormula>>> = ({ signal }) => getAssemblyFormula(params, { signal, ...requestOptions });
 
 
 
@@ -3800,11 +3822,11 @@ export type GetAssemblyFormulaQueryError = ErrorType<void>
  */
 
 export function useGetAssemblyFormula<TData = Awaited<ReturnType<typeof getAssemblyFormula>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetAssemblyFormulaParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormula>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetAssemblyFormulaQueryOptions(options)
+  const queryOptions = getGetAssemblyFormulaQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
@@ -3817,20 +3839,26 @@ export function useGetAssemblyFormula<TData = Awaited<ReturnType<typeof getAssem
 
 
 
-export const getUpdateAssemblyFormulaUrl = () => {
+export const getUpdateAssemblyFormulaUrl = (params?: UpdateAssemblyFormulaParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
 
 
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/assembly-formula`
+  return stringifiedParams.length > 0 ? `/api/admin/assembly-formula?${stringifiedParams}` : `/api/admin/assembly-formula`
 }
 
 /**
  * @summary Update formula constants for future Production estimates (Admin, SuperUser)
  */
-export const updateAssemblyFormula = async (assemblyFormulaInput: AssemblyFormulaInput, options?: Parameters<typeof customFetch>[1]): Promise<AssemblyFormulaSettings> => {
+export const updateAssemblyFormula = async (assemblyFormulaInput: AssemblyFormulaInput,
+    params?: UpdateAssemblyFormulaParams, options?: Parameters<typeof customFetch>[1]): Promise<AssemblyFormulaSettings> => {
 
-  return customFetch<AssemblyFormulaSettings>(getUpdateAssemblyFormulaUrl(),
+  return customFetch<AssemblyFormulaSettings>(getUpdateAssemblyFormulaUrl(params),
   {
     ...options,
     method: 'PUT',
@@ -3844,8 +3872,8 @@ export const updateAssemblyFormula = async (assemblyFormulaInput: AssemblyFormul
 
 
 export const getUpdateAssemblyFormulaMutationOptions = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssemblyFormula>>, TError,{data: BodyType<AssemblyFormulaInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof updateAssemblyFormula>>, TError,{data: BodyType<AssemblyFormulaInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssemblyFormula>>, TError,{data: BodyType<AssemblyFormulaInput>;params?: UpdateAssemblyFormulaParams}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateAssemblyFormula>>, TError,{data: BodyType<AssemblyFormulaInput>;params?: UpdateAssemblyFormulaParams}, TContext> => {
 
 const mutationKey = ['updateAssemblyFormula'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -3857,10 +3885,10 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssemblyFormula>>, {data: BodyType<AssemblyFormulaInput>}> = (props) => {
-          const {data} = props ?? {};
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateAssemblyFormula>>, {data: BodyType<AssemblyFormulaInput>;params?: UpdateAssemblyFormulaParams}> = (props) => {
+          const {data,params} = props ?? {};
 
-          return  updateAssemblyFormula(data,requestOptions)
+          return  updateAssemblyFormula(data,params,requestOptions)
         }
 
 
@@ -3878,30 +3906,35 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
  * @summary Update formula constants for future Production estimates (Admin, SuperUser)
  */
 export const useUpdateAssemblyFormula = <TError = ErrorType<void>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssemblyFormula>>, TError,{data: BodyType<AssemblyFormulaInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateAssemblyFormula>>, TError,{data: BodyType<AssemblyFormulaInput>;params?: UpdateAssemblyFormulaParams}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof updateAssemblyFormula>>,
         TError,
-        {data: BodyType<AssemblyFormulaInput>},
+        {data: BodyType<AssemblyFormulaInput>;params?: UpdateAssemblyFormulaParams},
         TContext
       > => {
       return useMutation(getUpdateAssemblyFormulaMutationOptions(options));
     }
 
-export const getGetAssemblyFormulaHistoryUrl = () => {
+export const getGetAssemblyFormulaHistoryUrl = (params?: GetAssemblyFormulaHistoryParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
 
 
+  });
 
+  const stringifiedParams = normalizedParams.toString();
 
-  return `/api/admin/assembly-formula/history`
+  return stringifiedParams.length > 0 ? `/api/admin/assembly-formula/history?${stringifiedParams}` : `/api/admin/assembly-formula/history`
 }
 
 /**
  * @summary List assembly formula changes, newest first (Admin, SuperUser)
  */
-export const getAssemblyFormulaHistory = async ( options?: Parameters<typeof customFetch>[1]): Promise<AssemblyFormulaChange[]> => {
+export const getAssemblyFormulaHistory = async (params?: GetAssemblyFormulaHistoryParams, options?: Parameters<typeof customFetch>[1]): Promise<AssemblyFormulaChange[]> => {
 
-  return customFetch<AssemblyFormulaChange[]>(getGetAssemblyFormulaHistoryUrl(),
+  return customFetch<AssemblyFormulaChange[]>(getGetAssemblyFormulaHistoryUrl(params),
   {
     ...options,
     method: 'GET'
@@ -3914,23 +3947,23 @@ export const getAssemblyFormulaHistory = async ( options?: Parameters<typeof cus
 
 
 
-export const getGetAssemblyFormulaHistoryQueryKey = () => {
+export const getGetAssemblyFormulaHistoryQueryKey = (params?: GetAssemblyFormulaHistoryParams,) => {
     return [
-    `/api/admin/assembly-formula/history`
+    `/api/admin/assembly-formula/history`, ...(params ? [params] : [])
     ] as const;
     }
 
 
-export const getGetAssemblyFormulaHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getAssemblyFormulaHistory>>, TError = ErrorType<void>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormulaHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetAssemblyFormulaHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getAssemblyFormulaHistory>>, TError = ErrorType<void>>(params?: GetAssemblyFormulaHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormulaHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
 
-  const queryKey =  queryOptions?.queryKey ?? getGetAssemblyFormulaHistoryQueryKey();
+  const queryKey =  queryOptions?.queryKey ?? getGetAssemblyFormulaHistoryQueryKey(params);
 
 
 
-    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssemblyFormulaHistory>>> = ({ signal }) => getAssemblyFormulaHistory({ signal, ...requestOptions });
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAssemblyFormulaHistory>>> = ({ signal }) => getAssemblyFormulaHistory(params, { signal, ...requestOptions });
 
 
 
@@ -3948,11 +3981,11 @@ export type GetAssemblyFormulaHistoryQueryError = ErrorType<void>
  */
 
 export function useGetAssemblyFormulaHistory<TData = Awaited<ReturnType<typeof getAssemblyFormulaHistory>>, TError = ErrorType<void>>(
-  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormulaHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: GetAssemblyFormulaHistoryParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAssemblyFormulaHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
-  const queryOptions = getGetAssemblyFormulaHistoryQueryOptions(options)
+  const queryOptions = getGetAssemblyFormulaHistoryQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

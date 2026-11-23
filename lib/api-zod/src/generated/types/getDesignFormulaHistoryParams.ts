@@ -5,8 +5,13 @@
  * ETO Tracker API
  * OpenAPI spec version: 0.1.0
  */
+import type { FormulaEntityParameter } from './formulaEntityParameter';
 
 export type GetDesignFormulaHistoryParams = {
+/**
+ * Omit for existing TOUS settings.
+ */
+entity?: FormulaEntityParameter;
 /**
  * The nextCursor from the preceding page (change ID).
  * @minimum 1

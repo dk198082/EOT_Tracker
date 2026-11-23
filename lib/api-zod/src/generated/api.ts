@@ -911,9 +911,8 @@ export const submitTransitionBodyReviewTimeZoneMax = 100;
 export const submitTransitionBodyIncludeEngineeringReviewDefault = true;
 export const submitTransitionBodyIncludeProductionReviewDefault = true;
 export const submitTransitionBodyProductionProcurementCostRegExp = new RegExp('^[0-9]*$');
-export const submitTransitionBodyProductionProcurementCostCurrencyDefault = `USD`;
 export const submitTransitionBodyArtMarketPriceRegExp = new RegExp('^[0-9]*$');
-export const submitTransitionBodyArtMarketPriceCurrencyDefault = `USD`;
+
 
 
 export const SubmitTransitionBody = zod.object({
@@ -934,14 +933,14 @@ export const SubmitTransitionBody = zod.object({
   "engineeringRiskScore": zod.union([zod.literal('Low'),zod.literal('Med'),zod.literal('High'),zod.literal(null)]).nullish().describe('Review risk assessment; null for reviews without a recorded score'),
   "engineeringRiskNotes": zod.string().nullish().describe('Required explanation when engineeringRiskScore is High'),
   "productionProcurementCost": zod.string().regex(submitTransitionBodyProductionProcurementCostRegExp).nullish().describe('Required for production-approve; non-negative amount'),
-  "productionProcurementCostCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).default(submitTransitionBodyProductionProcurementCostCurrencyDefault),
+  "productionProcurementCostCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).optional().describe('Defaults to GBP for TOUK and USD otherwise.'),
   "productionProcurementLeadTime": zod.string().nullish().describe('Required for production-approve; enter in weeks'),
   "productionAssemblyTimeHours": zod.string().nullish().describe('Required for production-approve; enter in hours'),
   "productionNotes": zod.string().nullish(),
   "productionRiskScore": zod.union([zod.literal('Low'),zod.literal('Med'),zod.literal('High'),zod.literal(null)]).nullish().describe('Review risk assessment; null for reviews without a recorded score'),
   "productionRiskNotes": zod.string().nullish().describe('Required explanation when productionRiskScore is High'),
   "artMarketPrice": zod.string().regex(submitTransitionBodyArtMarketPriceRegExp).nullish().describe('Required for art-final-quote'),
-  "artMarketPriceCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).default(submitTransitionBodyArtMarketPriceCurrencyDefault),
+  "artMarketPriceCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).optional().describe('Defaults to GBP for TOUK and USD otherwise.'),
   "artMarketLeadtime": zod.string().nullish().describe('Required for art-final-quote; enter in weeks'),
   "artQuoteDescription": zod.string().min(1).optional().describe('Description of the quoted part; required and non-empty for art-final-quote'),
   "artNotes": zod.string().nullish()
@@ -1216,7 +1215,8 @@ export const GetEngineeringOutputResponse = zod.object({
   "costEstimateCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).default(getEngineeringOutputResponseCostEstimateCurrencyDefault),
   "docLeadtime": zod.string().nullish().describe('Lead time in weeks'),
   "estimatedDesignHours": zod.string().nullish().describe('Estimated design work in hours'),
-  "designCost": zod.string().nullish().describe('Calculated design cost in USD, saved when design hours were set'),
+  "designCost": zod.string().nullish().describe('Calculated design cost in the recorded currency, saved when design hours were set'),
+  "designCostCurrency": zod.enum(['USD', 'GBP']).optional(),
   "designLeadTimeWeeks": zod.string().nullish().describe('Calculated design lead time in weeks, saved when design hours were set'),
   "pnGuidance": zod.string().nullish(),
   "riskScore": zod.union([zod.literal('Low'),zod.literal('Med'),zod.literal('High'),zod.literal(null)]).nullish().describe('Review risk assessment; null for reviews without a recorded score'),
@@ -1256,7 +1256,8 @@ export const UpsertEngineeringOutputResponse = zod.object({
   "costEstimateCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).default(upsertEngineeringOutputResponseCostEstimateCurrencyDefault),
   "docLeadtime": zod.string().nullish().describe('Lead time in weeks'),
   "estimatedDesignHours": zod.string().nullish().describe('Estimated design work in hours'),
-  "designCost": zod.string().nullish().describe('Calculated design cost in USD, saved when design hours were set'),
+  "designCost": zod.string().nullish().describe('Calculated design cost in the recorded currency, saved when design hours were set'),
+  "designCostCurrency": zod.enum(['USD', 'GBP']).optional(),
   "designLeadTimeWeeks": zod.string().nullish().describe('Calculated design lead time in weeks, saved when design hours were set'),
   "pnGuidance": zod.string().nullish(),
   "riskScore": zod.union([zod.literal('Low'),zod.literal('Med'),zod.literal('High'),zod.literal(null)]).nullish().describe('Review risk assessment; null for reviews without a recorded score'),
@@ -1429,6 +1430,8 @@ export const GetPriceCalculatorDefaultsResponse = zod.object({
   "contingencyPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive'),
   "marginPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive')
 }).and(zod.object({
+  "usdToGbpRate": zod.string().nullish().describe('GBP per 1 USD, as a positive decimal. Null clears the rate.')
+})).and(zod.object({
   "updatedAt": zod.coerce.date().nullable()
 }))
 
@@ -1443,7 +1446,9 @@ export const GetPriceCalculatorDefaultsResponse = zod.object({
 export const UpdatePriceCalculatorDefaultsBody = zod.object({
   "contingencyPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive'),
   "marginPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive')
-})
+}).and(zod.object({
+  "usdToGbpRate": zod.string().nullish().describe('GBP per 1 USD, as a positive decimal. Null clears the rate.')
+}))
 
 
 
@@ -1453,6 +1458,8 @@ export const UpdatePriceCalculatorDefaultsResponse = zod.object({
   "contingencyPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive'),
   "marginPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive')
 }).and(zod.object({
+  "usdToGbpRate": zod.string().nullish().describe('GBP per 1 USD, as a positive decimal. Null clears the rate.')
+})).and(zod.object({
   "updatedAt": zod.coerce.date().nullable()
 }))
 
@@ -1472,6 +1479,8 @@ export const GetEtoPriceCalculatorResponse = zod.object({
   "contingencyPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive'),
   "marginPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive')
 }).and(zod.object({
+  "usdToGbpRate": zod.string().nullish().describe('GBP per 1 USD, as a positive decimal. Null clears the rate.')
+})).and(zod.object({
   "updatedAt": zod.coerce.date().nullable()
 })).and(zod.object({
   "saved": zod.boolean().describe('True when these percentages were saved specifically for this ETO')
@@ -1502,6 +1511,8 @@ export const UpdateEtoPriceCalculatorResponse = zod.object({
   "contingencyPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive'),
   "marginPercent": zod.string().min(1).describe('Required numeric percentage from 0 to 100, inclusive')
 }).and(zod.object({
+  "usdToGbpRate": zod.string().nullish().describe('GBP per 1 USD, as a positive decimal. Null clears the rate.')
+})).and(zod.object({
   "updatedAt": zod.coerce.date().nullable()
 })).and(zod.object({
   "saved": zod.boolean().describe('True when these percentages were saved specifically for this ETO')
@@ -1511,8 +1522,12 @@ export const UpdateEtoPriceCalculatorResponse = zod.object({
 /**
  * @summary Get Engineering design cost and lead-time formula settings (Admin, SuperUser)
  */
+export const GetDesignFormulaQueryParams = zod.object({
+  "entity": zod.enum(['TOUS', 'TOUK']).optional().describe('Omit for existing TOUS settings.')
+})
+
 export const GetDesignFormulaResponse = zod.object({
-  "hourlyRate": zod.string().describe('USD per estimated design hour'),
+  "hourlyRate": zod.string().describe('USD per estimated design hour for TOUS; GBP for TOUK.'),
   "hoursPerWeek": zod.string().describe('Working hours per week'),
   "capacityFactor": zod.string().describe('Fraction of weekly hours available for design (greater than 0, at most 1)'),
   "updatedAt": zod.coerce.date().nullish()
@@ -1522,6 +1537,10 @@ export const GetDesignFormulaResponse = zod.object({
 /**
  * @summary Update formula constants for future Engineering estimates (Admin, SuperUser)
  */
+export const UpdateDesignFormulaQueryParams = zod.object({
+  "entity": zod.enum(['TOUS', 'TOUK']).optional().describe('Omit for existing TOUS settings.')
+})
+
 export const updateDesignFormulaBodyHourlyRateRegExp = new RegExp('^[0-9]+$');
 
 
@@ -1532,7 +1551,7 @@ export const UpdateDesignFormulaBody = zod.object({
 })
 
 export const UpdateDesignFormulaResponse = zod.object({
-  "hourlyRate": zod.string().describe('USD per estimated design hour'),
+  "hourlyRate": zod.string().describe('USD per estimated design hour for TOUS; GBP for TOUK.'),
   "hoursPerWeek": zod.string().describe('Working hours per week'),
   "capacityFactor": zod.string().describe('Fraction of weekly hours available for design (greater than 0, at most 1)'),
   "updatedAt": zod.coerce.date().nullish()
@@ -1547,6 +1566,7 @@ export const UpdateDesignFormulaResponse = zod.object({
 
 
 export const GetDesignFormulaHistoryQueryParams = zod.object({
+  "entity": zod.enum(['TOUS', 'TOUK']).optional().describe('Omit for existing TOUS settings.'),
   "cursor": zod.coerce.number().int().min(1).optional().describe('The nextCursor from the preceding page (change ID).')
 })
 
@@ -1579,8 +1599,12 @@ export const GetDesignFormulaHistoryResponse = zod.object({
 /**
  * @summary Get Assembly cost and lead-time formula settings (Admin, SuperUser)
  */
+export const GetAssemblyFormulaQueryParams = zod.object({
+  "entity": zod.enum(['TOUS', 'TOUK']).optional().describe('Omit for existing TOUS settings.')
+})
+
 export const GetAssemblyFormulaResponse = zod.object({
-  "hourlyRate": zod.string().describe('USD per estimated assembly hour'),
+  "hourlyRate": zod.string().describe('USD per estimated assembly hour for TOUS; GBP for TOUK.'),
   "hoursPerWeek": zod.string().describe('Working hours per week'),
   "capacityFactor": zod.string().describe('Fraction of weekly hours available for assembly'),
   "updatedAt": zod.coerce.date().nullish()
@@ -1590,6 +1614,10 @@ export const GetAssemblyFormulaResponse = zod.object({
 /**
  * @summary Update formula constants for future Production estimates (Admin, SuperUser)
  */
+export const UpdateAssemblyFormulaQueryParams = zod.object({
+  "entity": zod.enum(['TOUS', 'TOUK']).optional().describe('Omit for existing TOUS settings.')
+})
+
 export const updateAssemblyFormulaBodyHourlyRateRegExp = new RegExp('^[0-9]+$');
 
 
@@ -1600,7 +1628,7 @@ export const UpdateAssemblyFormulaBody = zod.object({
 })
 
 export const UpdateAssemblyFormulaResponse = zod.object({
-  "hourlyRate": zod.string().describe('USD per estimated assembly hour'),
+  "hourlyRate": zod.string().describe('USD per estimated assembly hour for TOUS; GBP for TOUK.'),
   "hoursPerWeek": zod.string().describe('Working hours per week'),
   "capacityFactor": zod.string().describe('Fraction of weekly hours available for assembly'),
   "updatedAt": zod.coerce.date().nullish()
@@ -1610,6 +1638,10 @@ export const UpdateAssemblyFormulaResponse = zod.object({
 /**
  * @summary List assembly formula changes, newest first (Admin, SuperUser)
  */
+export const GetAssemblyFormulaHistoryQueryParams = zod.object({
+  "entity": zod.enum(['TOUS', 'TOUK']).optional().describe('Omit for existing TOUS settings.')
+})
+
 export const getAssemblyFormulaHistoryResponsePreviousValuesHourlyRateRegExp = new RegExp('^[0-9]+$');
 export const getAssemblyFormulaHistoryResponseNewValuesHourlyRateRegExp = new RegExp('^[0-9]+$');
 

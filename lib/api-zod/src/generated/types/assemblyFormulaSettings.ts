@@ -7,7 +7,7 @@
  */
 
 export interface AssemblyFormulaSettings {
-  /** USD per estimated assembly hour */
+  /** USD per estimated assembly hour for TOUS; GBP for TOUK. */
   hourlyRate: string;
   /** Working hours per week */
   hoursPerWeek: string;

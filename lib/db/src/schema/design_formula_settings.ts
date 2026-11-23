@@ -11,6 +11,7 @@ export const designFormulaSettingsTable = crmSchema.table(ETO_TABLE_NAMES.design
 
 export const designFormulaChangesTable = crmSchema.table(ETO_TABLE_NAMES.design_formula_changes, {
   id: serial("id").primaryKey(),
+  entity: text("entity").notNull().default("TOUS"),
   actorUserId: integer("actor_user_id").notNull(),
   actorName: text("actor_name").notNull(),
   actorEmail: text("actor_email").notNull(),

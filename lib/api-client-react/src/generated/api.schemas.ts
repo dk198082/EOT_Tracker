@@ -75,7 +75,15 @@ export interface PriceCalculatorInput {
   marginPercent: string;
 }
 
-export type PriceCalculatorDefaults = PriceCalculatorInput & ({
+export type PriceCalculatorDefaultsInput = PriceCalculatorInput & ({
+  /**
+     * GBP per 1 USD, as a positive decimal. Null clears the rate.
+     * @nullable
+     */
+  usdToGbpRate?: string | null;
+});
+
+export type PriceCalculatorDefaults = PriceCalculatorDefaultsInput & ({
   /** @nullable */
   updatedAt: string | null;
 });
@@ -86,7 +94,7 @@ export type EtoPriceCalculator = PriceCalculatorDefaults & {
 };
 
 export interface DesignFormulaSettings {
-  /** USD per estimated design hour */
+  /** USD per estimated design hour for TOUS; GBP for TOUK. */
   hourlyRate: string;
   /** Working hours per week */
   hoursPerWeek: string;
@@ -123,7 +131,7 @@ export interface DesignFormulaHistoryPage {
 }
 
 export interface AssemblyFormulaSettings {
-  /** USD per estimated assembly hour */
+  /** USD per estimated assembly hour for TOUS; GBP for TOUK. */
   hourlyRate: string;
   /** Working hours per week */
   hoursPerWeek: string;
@@ -609,6 +617,9 @@ export const TransitionInputEntity = {
   TOUK: 'TOUK',
 } as const;
 
+/**
+ * Defaults to GBP for TOUK and USD otherwise.
+ */
 export type TransitionInputProductionProcurementCostCurrency = typeof TransitionInputProductionProcurementCostCurrency[keyof typeof TransitionInputProductionProcurementCostCurrency];
 
 
@@ -619,6 +630,9 @@ export const TransitionInputProductionProcurementCostCurrency = {
   CNY: 'CNY',
 } as const;
 
+/**
+ * Defaults to GBP for TOUK and USD otherwise.
+ */
 export type TransitionInputArtMarketPriceCurrency = typeof TransitionInputArtMarketPriceCurrency[keyof typeof TransitionInputArtMarketPriceCurrency];
 
 
@@ -714,6 +728,7 @@ export interface TransitionInput {
      * @pattern ^[0-9]*$
      */
   productionProcurementCost?: string | null;
+  /** Defaults to GBP for TOUK and USD otherwise. */
   productionProcurementCostCurrency?: TransitionInputProductionProcurementCostCurrency;
   /**
      * Required for production-approve; enter in weeks
@@ -739,6 +754,7 @@ export interface TransitionInput {
      * @pattern ^[0-9]*$
      */
   artMarketPrice?: string | null;
+  /** Defaults to GBP for TOUK and USD otherwise. */
   artMarketPriceCurrency?: TransitionInputArtMarketPriceCurrency;
   /**
      * Required for art-final-quote; enter in weeks
@@ -833,6 +849,14 @@ export const EngineeringOutputCostEstimateCurrency = {
   CNY: 'CNY',
 } as const;
 
+export type EngineeringOutputDesignCostCurrency = typeof EngineeringOutputDesignCostCurrency[keyof typeof EngineeringOutputDesignCostCurrency];
+
+
+export const EngineeringOutputDesignCostCurrency = {
+  USD: 'USD',
+  GBP: 'GBP',
+} as const;
+
 export interface EngineeringOutput {
   id: number;
   etoRequestId: number;
@@ -850,10 +874,11 @@ export interface EngineeringOutput {
      */
   estimatedDesignHours?: string | null;
   /**
-     * Calculated design cost in USD, saved when design hours were set
+     * Calculated design cost in the recorded currency, saved when design hours were set
      * @nullable
      */
   designCost?: string | null;
+  designCostCurrency?: EngineeringOutputDesignCostCurrency;
   /**
      * Calculated design lead time in weeks, saved when design hours were set
      * @nullable
@@ -1256,6 +1281,14 @@ export interface DashboardMetrics {
   overdueCount: number;
 }
 
+export type FormulaEntityParameter = typeof FormulaEntityParameter[keyof typeof FormulaEntityParameter];
+
+
+export const FormulaEntityParameter = {
+  TOUS: 'TOUS',
+  TOUK: 'TOUK',
+} as const;
+
 export type BeginBrowserLoginParams = {
 returnTo?: string;
 };
@@ -1313,11 +1346,50 @@ export const ListEtoRequestsArchive = {
   all: 'all',
 } as const;
 
+export type GetDesignFormulaParams = {
+/**
+ * Omit for existing TOUS settings.
+ */
+entity?: FormulaEntityParameter;
+};
+
+export type UpdateDesignFormulaParams = {
+/**
+ * Omit for existing TOUS settings.
+ */
+entity?: FormulaEntityParameter;
+};
+
 export type GetDesignFormulaHistoryParams = {
+/**
+ * Omit for existing TOUS settings.
+ */
+entity?: FormulaEntityParameter;
 /**
  * The nextCursor from the preceding page (change ID).
  * @minimum 1
  */
 cursor?: number;
+};
+
+export type GetAssemblyFormulaParams = {
+/**
+ * Omit for existing TOUS settings.
+ */
+entity?: FormulaEntityParameter;
+};
+
+export type UpdateAssemblyFormulaParams = {
+/**
+ * Omit for existing TOUS settings.
+ */
+entity?: FormulaEntityParameter;
+};
+
+export type GetAssemblyFormulaHistoryParams = {
+/**
+ * Omit for existing TOUS settings.
+ */
+entity?: FormulaEntityParameter;
 };
 

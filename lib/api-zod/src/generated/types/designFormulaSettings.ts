@@ -7,7 +7,7 @@
  */
 
 export interface DesignFormulaSettings {
-  /** USD per estimated design hour */
+  /** USD per estimated design hour for TOUS; GBP for TOUK. */
   hourlyRate: string;
   /** Working hours per week */
   hoursPerWeek: string;

@@ -10,6 +10,7 @@ export const engineeringOutputsTable = crmSchema.table(ETO_TABLE_NAMES.engineeri
   docLeadtime: text("doc_leadtime"),
   estimatedDesignHours: text("estimated_design_hours"),
   designCost: text("design_cost"),
+  designCostCurrency: text("design_cost_currency").notNull().default("USD"),
   designLeadTimeWeeks: text("design_lead_time_weeks"),
   designHourlyRate: text("design_hourly_rate"),
   designHoursPerWeek: text("design_hours_per_week"),

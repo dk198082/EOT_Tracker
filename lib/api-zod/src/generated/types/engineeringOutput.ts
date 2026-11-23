@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EngineeringOutputCostEstimateCurrency } from './engineeringOutputCostEstimateCurrency';
+import type { EngineeringOutputDesignCostCurrency } from './engineeringOutputDesignCostCurrency';
 import type { RiskScore } from './riskScore';
 
 export interface EngineeringOutput {
@@ -25,10 +26,11 @@ export interface EngineeringOutput {
      */
   estimatedDesignHours?: string | null;
   /**
-     * Calculated design cost in USD, saved when design hours were set
+     * Calculated design cost in the recorded currency, saved when design hours were set
      * @nullable
      */
   designCost?: string | null;
+  designCostCurrency?: EngineeringOutputDesignCostCurrency;
   /**
      * Calculated design lead time in weeks, saved when design hours were set
      * @nullable

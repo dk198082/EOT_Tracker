@@ -989,7 +989,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PriceCalculatorInput"
+              $ref: "#/components/schemas/PriceCalculatorDefaultsInput"
       responses:
         "200":
           description: Updated defaults
@@ -1031,6 +1031,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/EtoPriceCalculator"
   /admin/design-formula:
+    parameters:
+      - $ref: "#/components/parameters/FormulaEntity"
     get:
       operationId: getDesignFormula
       tags: [admin]
@@ -1073,6 +1075,7 @@ paths:
       summary: List design formula changes, newest first (Admin, SuperUser)
       description: Returns up to 20 changes per page, ordered by changedAt descending then id descending. Pass nextCursor to request the next page.
       parameters:
+        - $ref: "#/components/parameters/FormulaEntity"
         - name: cursor
           in: query
           description: The nextCursor from the preceding page (change ID).
@@ -1092,6 +1095,8 @@ paths:
           description: Forbidden
 
   /admin/assembly-formula:
+    parameters:
+      - $ref: "#/components/parameters/FormulaEntity"
     get:
       operationId: getAssemblyFormula
       tags: [admin]
@@ -1128,6 +1133,8 @@ paths:
           description: Forbidden
 
   /admin/assembly-formula/history:
+    parameters:
+      - $ref: "#/components/parameters/FormulaEntity"
     get:
       operationId: getAssemblyFormulaHistory
       tags: [admin]
@@ -1175,6 +1182,14 @@ paths:
                   $ref: "#/components/schemas/EtoRequest"
 
 components:
+  parameters:
+    FormulaEntity:
+      name: entity
+      in: query
+      description: Omit for existing TOUS settings.
+      schema:
+        type: string
+        enum: [TOUS, TOUK]
   schemas:
     EmailDeliveryMessage:
       type: object
@@ -1249,9 +1264,17 @@ components:
           type: string
           minLength: 1
           description: "Required numeric percentage from 0 to 100, inclusive"
-    PriceCalculatorDefaults:
+    PriceCalculatorDefaultsInput:
       allOf:
         - $ref: "#/components/schemas/PriceCalculatorInput"
+        - type: object
+          properties:
+            usdToGbpRate:
+              type: ["string", "null"]
+              description: GBP per 1 USD, as a positive decimal. Null clears the rate.
+    PriceCalculatorDefaults:
+      allOf:
+        - $ref: "#/components/schemas/PriceCalculatorDefaultsInput"
         - type: object
           required: [updatedAt]
           properties:
@@ -1273,7 +1296,7 @@ components:
       properties:
         hourlyRate:
           type: string
-          description: USD per estimated design hour
+          description: USD per estimated design hour for TOUS; GBP for TOUK.
         hoursPerWeek:
           type: string
           description: Working hours per week
@@ -1330,7 +1353,7 @@ components:
       properties:
         hourlyRate:
           type: string
-          description: USD per estimated assembly hour
+          description: USD per estimated assembly hour for TOUS; GBP for TOUK.
         hoursPerWeek:
           type: string
           description: Working hours per week
@@ -1929,7 +1952,7 @@ components:
         productionProcurementCostCurrency:
           type: string
           enum: [USD, GBP, EUR, CNY]
-          default: USD
+          description: Defaults to GBP for TOUK and USD otherwise.
         productionProcurementLeadTime:
           type: ["string", "null"]
           description: "Required for production-approve; enter in weeks"
@@ -1950,7 +1973,7 @@ components:
         artMarketPriceCurrency:
           type: string
           enum: [USD, GBP, EUR, CNY]
-          default: USD
+          description: Defaults to GBP for TOUK and USD otherwise.
         artMarketLeadtime:
           type: ["string", "null"]
           description: "Required for art-final-quote; enter in weeks"
@@ -2097,7 +2120,10 @@ components:
           description: "Estimated design work in hours"
         designCost:
           type: ["string", "null"]
-          description: "Calculated design cost in USD, saved when design hours were set"
+          description: "Calculated design cost in the recorded currency, saved when design hours were set"
+        designCostCurrency:
+          type: string
+          enum: [USD, GBP]
         designLeadTimeWeeks:
           type: ["string", "null"]
           description: "Calculated design lead time in weeks, saved when design hours were set"

@@ -82,6 +82,7 @@ export interface TransitionInput {
      * @pattern ^[0-9]*$
      */
   productionProcurementCost?: string | null;
+  /** Defaults to GBP for TOUK and USD otherwise. */
   productionProcurementCostCurrency?: TransitionInputProductionProcurementCostCurrency;
   /**
      * Required for production-approve; enter in weeks
@@ -107,6 +108,7 @@ export interface TransitionInput {
      * @pattern ^[0-9]*$
      */
   artMarketPrice?: string | null;
+  /** Defaults to GBP for TOUK and USD otherwise. */
   artMarketPriceCurrency?: TransitionInputArtMarketPriceCurrency;
   /**
      * Required for art-final-quote; enter in weeks

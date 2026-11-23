@@ -6,6 +6,7 @@ export const priceCalculatorSettingsTable = crmSchema.table(ETO_TABLE_NAMES.pric
   id: integer("id").primaryKey(),
   contingencyPercent: text("contingency_percent").notNull(),
   marginPercent: text("margin_percent").notNull(),
+  usdToGbpRate: text("usd_to_gbp_rate"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
