@@ -202,8 +202,11 @@ function makeSelectChain(selection?: Record<string, unknown>) {
   let defaultsId = 1;
 
   const resolveRows = () => {
-    if (source === designFormulaSettingsTable) return [formulaSettings];
-    if (source === assemblyFormulaSettingsTable) return assemblyFormulaSettings ? [assemblyFormulaSettings] : [];
+    if (source === designFormulaSettingsTable) return [defaultsId === 2 ? { ...formulaSettings, hourlyRate: "90" } : formulaSettings];
+    if (source === assemblyFormulaSettingsTable) {
+      return defaultsId === 2 ? [{ hourlyRate: "60", hoursPerWeek: "40", capacityFactor: "0.65" }]
+        : assemblyFormulaSettings ? [assemblyFormulaSettings] : [];
+    }
     if (source === reviewAssignmentDefaultsTable) {
       const defaults = defaultsId === 2 ? ukReviewDefaults : reviewDefaults;
       return defaults ? [defaults] : [];
@@ -287,7 +290,7 @@ function makeSelectChain(selection?: Record<string, unknown>) {
       return chain;
     }),
     where: vi.fn((predicate: unknown) => {
-      if (source === reviewAssignmentDefaultsTable) {
+      if (source === reviewAssignmentDefaultsTable || source === designFormulaSettingsTable || source === assemblyFormulaSettingsTable) {
         defaultsId = containsQueryChunk(predicate, 2) ? 2 : 1;
       }
       if (source === usersTable) {
@@ -313,6 +316,7 @@ function configureDatabaseDouble() {
   );
   mockDbTransaction.mockImplementation(async (callback: (tx: any) => Promise<boolean>) =>
     callback({
+      select: makeSelectChain,
       update: vi.fn(() => ({
         set: vi.fn((values: Partial<RequestState>) => ({
           where: vi.fn((whereExpression: unknown) => ({
@@ -609,6 +613,22 @@ describe("POST /eto-requests/:id/transitions lifecycle controls", () => {
     });
     expect(response.status).toBe(200);
     expect(currentRequest).toMatchObject({ stage: "production-review", assigneeId: 35 });
+    expect(engineeringOutputInserts[0]).toMatchObject({ designCost: "720", designCostCurrency: "GBP" });
+  });
+
+  it("uses TOUK assembly rates and defaults procurement to GBP on Production completion", async () => {
+    currentRequest = { ...currentRequest, entity: "TOUK", stage: "production-review", assigneeId: 35 };
+    activeRole = "production";
+    const response = await request(app).post("/eto-requests/42/transitions").send({
+      decision: "production-approve", productionProcurementCost: "100",
+      productionProcurementLeadTime: "2", productionAssemblyTimeHours: "8",
+      productionRiskScore: "Low",
+    });
+    expect(response.status).toBe(200);
+    expect(productionOutputInserts[0]).toMatchObject({
+      assemblyCost: "480", assemblyCostCurrency: "GBP",
+      procurementCost: "100", procurementCostCurrency: "GBP",
+    });
   });
 
   it("does not silently use TOUS defaults when TOUK has not been configured", async () => {
@@ -954,6 +974,8 @@ describe("POST /eto-requests/:id/transitions lifecycle controls", () => {
 
   it.each([
     { productionProcurementCost: "-1", productionProcurementLeadTime: "3", productionAssemblyTimeHours: "8" },
+    { productionProcurementCost: "100", productionProcurementCostCurrency: "EUR", productionProcurementLeadTime: "3", productionAssemblyTimeHours: "8" },
+    { productionProcurementCost: "100", productionProcurementCostCurrency: "CNY", productionProcurementLeadTime: "3", productionAssemblyTimeHours: "8" },
     { productionProcurementCost: "100", productionProcurementLeadTime: "", productionAssemblyTimeHours: "8" },
     { productionProcurementCost: "100", productionProcurementLeadTime: "3", productionAssemblyTimeHours: "hours" },
   ])("rejects invalid Production inputs: %j", async (fields) => {
@@ -968,8 +990,8 @@ describe("POST /eto-requests/:id/transitions lifecycle controls", () => {
     expect(mockDbTransaction).not.toHaveBeenCalled();
   });
 
-  it("saves Procurement Cost, Procurement Lead Time, and Assembly Time on completion", async () => {
-    activeRole = "production";
+  it.each(["production", "eng-prod"])("saves Production output and advances to ART Final Review as %s", async (role) => {
+    activeRole = role;
     currentRequest = { ...BASE_REQUEST, stage: "production-review" };
 
     const response = await request(app)

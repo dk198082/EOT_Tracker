@@ -270,9 +270,8 @@ router.put("/production-output", requireAuth, async (req, res, next) => {
     res.status(400).json({ error: "Assembly Time must be at most 1,000,000 hours" });
     return;
   }
-  const procurementCostCurrency = req.body.procurementCostCurrency ?? "USD";
-  if (!["USD", "GBP", "EUR", "CNY"].includes(procurementCostCurrency)) {
-    res.status(400).json({ error: "Invalid procurement cost currency" });
+  if (req.body.procurementCostCurrency !== undefined && !["USD", "GBP"].includes(req.body.procurementCostCurrency)) {
+    res.status(400).json({ error: "Procurement Cost currency must be USD or GBP" });
     return;
   }
 
@@ -282,6 +281,12 @@ router.put("/production-output", requireAuth, async (req, res, next) => {
       .from(productionOutputsTable)
       .where(eq(productionOutputsTable.etoRequestId, id))
       .limit(1);
+
+    const procurementCostCurrency = req.body.procurementCostCurrency ?? existing?.procurementCostCurrency ?? "USD";
+    if (!["USD", "GBP"].includes(procurementCostCurrency)) {
+      res.status(400).json({ error: "This Procurement Cost uses an unsupported currency. Enter the correct amount in USD or GBP and select that currency." });
+      return;
+    }
 
     if (existing?.assemblyTimeHours && assemblyTimeHours === null) {
       res.status(400).json({ error: "Assembly Time cannot be cleared once recorded" });

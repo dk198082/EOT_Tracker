@@ -39,10 +39,11 @@ import type { TransitionInput, Attachment, DetailChange, EtoRequest, Engineering
 import type { UppyFile } from "@uppy/core";
 import { ObjectUploader } from "@workspace/object-storage-web";
 import { toast } from "sonner";
+import { workflowErrorMessage } from "@/lib/workflow-error";
 import { PriceCalculator } from "@/components/PriceCalculator";
 import { etoLabel } from "@/lib/eto-label";
 import { calculateReviewStepDates, type ReviewStepSchedule } from "@/lib/review-step-dates";
-import type { SalesPriceSuggestion } from "@/lib/price-calculation";
+import { isCalculatorCurrency, type SalesPriceSuggestion } from "@/lib/price-calculation";
 import { calculateLeadTime, type ReviewLeadTimes } from "@/lib/lead-time-calculation";
 import { StagePill } from "@/components/StagePill";
 import { AssignedProductionNote } from "@/components/AssignedProductionNote";
@@ -103,6 +104,7 @@ function isPastStage(currentStage: string, checkStage: string) {
 export default function EtoDetail({ id }: EtoDetailProps) {
   const [, navigate] = useLocation();
   const qc = useQueryClient();
+  const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [calculatorSuggestion, setCalculatorSuggestion] = useState<{ etoId: number; price: SalesPriceSuggestion | null } | null>(null);
   const handleSalesPriceChange = useCallback((price: SalesPriceSuggestion | null) => {
     setCalculatorSuggestion({ etoId: id, price });
@@ -184,6 +186,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
   }
 
   function handleTransition(data: TransitionInput) {
+    setWorkflowError(null);
     submitTransition(
       { id, data },
       {
@@ -192,10 +195,12 @@ export default function EtoDetail({ id }: EtoDetailProps) {
           qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
           qc.invalidateQueries({ queryKey: getListTransitionsQueryKey(id) });
         },
-        onError: () => {
+        onError: (error) => {
           qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
           qc.invalidateQueries({ queryKey: getListTransitionsQueryKey(id) });
-          toast.error("Failed to submit workflow action. The request may have changed; please try again.");
+          const message = workflowErrorMessage(error);
+          setWorkflowError(message);
+          toast.error(message);
         },
       }
     );
@@ -454,6 +459,11 @@ export default function EtoDetail({ id }: EtoDetailProps) {
               </CardTitle>
             </CardHeader>
             <CardContent>
+              {workflowError && (
+                <div role="alert" className="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800">
+                  {workflowError}
+                </div>
+              )}
               {eto.archived && <p className="text-sm text-slate-500">Archived ETOs have no workflow or split actions.</p>}
               {me && !eto.archived && (
                 <WorkflowActions
@@ -1581,8 +1591,14 @@ function ProductionActions({ onTransition, isPending, includeEngineeringReview, 
           <div className="flex overflow-hidden rounded-md border border-input bg-background shadow-sm focus-within:ring-1 focus-within:ring-ring">
             <MoneyInput currency={procurementCostCurrency} className="h-9 rounded-none border-0 shadow-none focus-visible:ring-0"
               value={procurementCost} onChange={(e) => setProcurementCost(e.target.value)} />
-            <CurrencySelect value={procurementCostCurrency} onValueChange={setProcurementCostCurrency} />
+            <CurrencySelect value={procurementCostCurrency} options={CALCULATOR_CURRENCY_OPTIONS} onValueChange={(currency) => {
+              if (!isCalculatorCurrency(procurementCostCurrency)) setProcurementCost("");
+              setProcurementCostCurrency(currency);
+            }} />
           </div>
+          {!isCalculatorCurrency(previousOutput?.procurementCostCurrency ?? defaultCurrency) && (
+            <p className="text-xs text-amber-700">Previously recorded: {formatMoney(previousOutput?.procurementCost, previousOutput?.procurementCostCurrency)}. Select USD or GBP and enter the correct amount. No automatic conversion from this currency is available.</p>
+          )}
         </div>
         <div className="space-y-1.5">
           <Label required>Procurement Lead Time (weeks)</Label>
@@ -1604,8 +1620,10 @@ function ProductionActions({ onTransition, isPending, includeEngineeringReview, 
           <Button
             size="sm"
             className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
-            disabled={!isWholeMoney(procurementCost) || !validNonNegativeInput(procurementLeadTime) || !validNonNegativeInput(assemblyTimeHours) || Number(assemblyTimeHours) > 1_000_000 || !riskScore || (riskScore === "High" && !riskNotes.trim()) || isPending}
-            onClick={() => onTransition({
+            disabled={!isCalculatorCurrency(procurementCostCurrency) || !isWholeMoney(procurementCost) || !validNonNegativeInput(procurementLeadTime) || !validNonNegativeInput(assemblyTimeHours) || Number(assemblyTimeHours) > 1_000_000 || !riskScore || (riskScore === "High" && !riskNotes.trim()) || isPending}
+            onClick={() => {
+              if (!isCalculatorCurrency(procurementCostCurrency)) return;
+              onTransition({
               decision: "production-approve",
               productionProcurementCost: procurementCost.trim(),
               productionProcurementCostCurrency: procurementCostCurrency,
@@ -1614,7 +1632,8 @@ function ProductionActions({ onTransition, isPending, includeEngineeringReview, 
               productionNotes: notes || null,
               productionRiskScore: riskScore || undefined,
               productionRiskNotes: riskScore === "High" ? riskNotes.trim() : null,
-            })}
+              });
+            }}
           >
             {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
             Approve
@@ -1939,6 +1958,7 @@ const DISTRIBUTOR_OPTS = ["Yes", "No"] as const;
 const REQUEST_TYPE_OPTS = ["Accessory", "Environmental testing", "Software", "Load Frame", "Retrofit", "Automation"] as const;
 const MACHINE_TYPE_OPTS = ["ST", "SL", "Impact", "MFI", "HDVT"] as const;
 const CURRENCY_OPTIONS = ["USD", "GBP", "EUR", "CNY"] as const;
+const CALCULATOR_CURRENCY_OPTIONS = ["USD", "GBP"] as const;
 const FORCE_UNIT_OPTIONS = ["kN", "lbs", "N"] as const;
 const DISPLACEMENT_UNIT_OPTIONS = ["mm", "in"] as const;
 type Currency = (typeof CURRENCY_OPTIONS)[number];
@@ -2432,6 +2452,7 @@ function EditableProductionOutput({
   }
 
   function handleSave() {
+    if (!isCalculatorCurrency(form.procurementCostCurrency)) return;
     upsert(
       { id: etoId, data: {
         procurementCost: form.procurementCost || null,
@@ -2470,7 +2491,7 @@ function EditableProductionOutput({
           {editing && (
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="h-7" onClick={() => setEditing(false)} disabled={isPending}>Cancel</Button>
-              <Button size="sm" className="h-7 bg-[#1E3A5F] hover:bg-[#162d4a] text-white" onClick={handleSave} disabled={isPending || !riskScore || (riskScore === "High" && !riskNotes.trim()) || (output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined && !form.assemblyTimeHours.trim()) || Number(form.assemblyTimeHours) > 1_000_000 || [form.procurementCost, form.procurementLeadTime, form.assemblyTimeHours].some((value) => value !== "" && !validNonNegativeInput(value))}>
+              <Button size="sm" className="h-7 bg-[#1E3A5F] hover:bg-[#162d4a] text-white" onClick={handleSave} disabled={isPending || !isCalculatorCurrency(form.procurementCostCurrency) || !isWholeMoney(form.procurementCost, output.procurementCost == null) || !riskScore || (riskScore === "High" && !riskNotes.trim()) || (output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined && !form.assemblyTimeHours.trim()) || Number(form.assemblyTimeHours) > 1_000_000 || [form.procurementCost, form.procurementLeadTime, form.assemblyTimeHours].some((value) => value !== "" && !validNonNegativeInput(value))}>
                 {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />} Save
               </Button>
             </div>
@@ -2504,8 +2525,14 @@ function EditableProductionOutput({
               <Label>Procurement Cost</Label>
               <div className="flex overflow-hidden rounded-md border border-input bg-background shadow-sm focus-within:ring-1 focus-within:ring-ring">
                 <MoneyInput currency={form.procurementCostCurrency} className="h-9 rounded-none border-0 shadow-none focus-visible:ring-0" {...f("procurementCost")} />
-                <CurrencySelect value={form.procurementCostCurrency} onValueChange={(value) => setForm((p) => ({ ...p, procurementCostCurrency: value }))} />
+                <CurrencySelect value={form.procurementCostCurrency} options={CALCULATOR_CURRENCY_OPTIONS} onValueChange={(value) => setForm((p) => ({
+                  ...p, procurementCostCurrency: value,
+                  procurementCost: isCalculatorCurrency(p.procurementCostCurrency) ? p.procurementCost : "",
+                }))} />
               </div>
+              {!isCalculatorCurrency(output.procurementCostCurrency ?? "USD") && (
+                <p className="text-xs text-amber-700">Previously recorded: {formatMoney(output.procurementCost, output.procurementCostCurrency)}. Select USD or GBP and enter the correct amount. No automatic conversion from this currency is available.</p>
+              )}
             </div>
             <div className="space-y-1">
               <Label>Procurement Lead Time (weeks)</Label>
@@ -2649,17 +2676,19 @@ function EditableArtFinalOutput({
 function CurrencySelect({
   value,
   onValueChange,
+  options = CURRENCY_OPTIONS,
 }: {
   value: Currency;
   onValueChange: (value: Currency) => void;
+  options?: readonly Currency[];
 }) {
   return (
-    <Select value={value} onValueChange={(next) => onValueChange(next as Currency)}>
+    <Select value={options.includes(value) ? value : ""} onValueChange={(next) => onValueChange(next as Currency)}>
       <SelectTrigger className="h-9 w-24 shrink-0 rounded-none border-0 border-l border-input bg-slate-50 px-2 shadow-none focus:ring-0">
-        <SelectValue />
+        <SelectValue placeholder="Select" />
       </SelectTrigger>
       <SelectContent>
-        {CURRENCY_OPTIONS.map((currency) => (
+        {options.map((currency) => (
           <SelectItem key={currency} value={currency}>{currency}</SelectItem>
         ))}
       </SelectContent>

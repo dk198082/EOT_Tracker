@@ -17,6 +17,7 @@ vi.mock("@workspace/db", () => ({
     insert: (...args: unknown[]) => mockInsert(...args),
   },
   designFormulaSettingsTable: { id: "id" },
+  etoRequestsTable: { id: "id", entity: "entity" },
   assemblyFormulaSettingsTable,
 }));
 vi.mock("@workspace/db/schema", () => ({
@@ -35,6 +36,52 @@ vi.mock("../../middlewares/requireAuth", () => ({
 }));
 
 import outputsRouter from "../outputs";
+
+describe("Calculator input currencies", () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/eto-requests/:id", outputsRouter);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    activeRole = "production";
+  });
+
+  it.each(["EUR", "CNY", "JPY", "", null])("rejects unsupported procurement currency %j before writing", async (currency) => {
+    const response = await request(app).put("/eto-requests/42/production-output").send({
+      procurementCost: "3000", procurementCostCurrency: currency, riskScore: "Low",
+    });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain("USD or GBP");
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("does not silently relabel an existing EUR cost when the currency is omitted", async () => {
+    mockSelect.mockReturnValue({ from: () => ({ where: () => ({ limit: async () => [{
+      procurementCost: "3000", procurementCostCurrency: "EUR",
+    }] }) }) });
+    const response = await request(app).put("/eto-requests/42/production-output").send({
+      procurementCost: "3000", riskScore: "Low",
+    });
+    expect(response.status).toBe(400);
+    expect(response.body.error).toContain("unsupported currency");
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it.each(["USD", "GBP"])("allows explicitly correcting a legacy EUR cost to %s", async (currency) => {
+    const existing = { id: 11, procurementCost: "3000", procurementCostCurrency: "EUR" };
+    mockSelect.mockReturnValue({ from: () => ({ where: () => ({ limit: async () => [existing] }) }) });
+    mockInsert.mockImplementation((table: unknown) => ({
+      values: (values: Record<string, unknown>) => table === detailChangesTable ? Promise.resolve()
+        : { onConflictDoUpdate: () => ({ returning: async () => [{ ...existing, ...values }] }) },
+    }));
+    const response = await request(app).put("/eto-requests/42/production-output").send({
+      procurementCost: "2500", procurementCostCurrency: currency, riskScore: "Low",
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({ procurementCost: "2500", procurementCostCurrency: currency });
+  });
+});
 
 describe("Engineering Output calculation snapshots", () => {
   it.each(["engineering", "eng-prod"])("keeps the original formula when %s edits design hours after Admin changes settings", async (role) => {
@@ -148,7 +195,7 @@ describe("Production Output values", () => {
       .send({
         procurementCost: "0",
         riskScore: "Low",
-        procurementCostCurrency: "EUR",
+        procurementCostCurrency: "GBP",
         procurementLeadTime: "3",
         assemblyTimeHours: "8.5",
         mfgLeadtime: "4",
@@ -157,7 +204,7 @@ describe("Production Output values", () => {
     expect(saved.status).toBe(200);
     expect(saved.body).toMatchObject({
       procurementCost: "0",
-      procurementCostCurrency: "EUR",
+      procurementCostCurrency: "GBP",
       procurementLeadTime: "3",
       assemblyTimeHours: "8.5",
       assemblyCost: "595",
@@ -176,7 +223,7 @@ describe("Production Output values", () => {
       .put("/eto-requests/42/production-output")
       .send({
         procurementCost: "0",
-        procurementCostCurrency: "EUR",
+        procurementCostCurrency: "GBP",
         procurementLeadTime: "3",
         assemblyTimeHours: "13",
         mfgLeadtime: "4",

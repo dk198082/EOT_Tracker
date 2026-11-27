@@ -6,8 +6,8 @@ import type { User } from "@workspace/db";
 
 let actor: User;
 
-vi.mock("../../middlewares/requireAuth", () => {
-  const mockAuth = (
+vi.mock("../../middlewares/requireAuth", () => ({
+  requireAuth: (
     _req: express.Request,
     res: express.Response,
     next: express.NextFunction,
@@ -15,9 +15,8 @@ vi.mock("../../middlewares/requireAuth", () => {
     res.locals.dbUser = actor;
     res.locals.actualDbUser = actor;
     next();
-  };
-  return { requireAuth: mockAuth, requireAuthAllowNone: mockAuth };
-});
+  },
+}));
 
 import { db, usersTable } from "@workspace/db";
 import usersRouter from "../users";

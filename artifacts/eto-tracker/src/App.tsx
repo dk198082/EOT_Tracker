@@ -4,6 +4,7 @@ import { QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@workspace/replit-auth-web";
 import { queryClient } from "./lib/queryClient";
 import { Toaster } from "@/components/ui/toaster";
+import { Toaster as WorkflowToaster } from "sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Dashboard from "@/pages/Dashboard";
 import EtoList from "@/pages/EtoList";
@@ -141,6 +142,8 @@ function App() {
       <WouterRouter base={basePath}>
         <AppRouter />
         <Toaster />
+        <WorkflowToaster position="top-right" closeButton
+          toastOptions={{ style: { background: "#ffffff", color: "#0f172a", border: "1px solid #cbd5e1" } }} />
       </WouterRouter>
     </TooltipProvider>
   );

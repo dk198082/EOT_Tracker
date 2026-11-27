@@ -24,6 +24,7 @@ vi.mock("@workspace/db", async (importOriginal) => {
   });
   const designFormulaChangesTable = testSchema.table("design_formula_changes", {
     id: serial("id").primaryKey(),
+    entity: text("entity").notNull().default("TOUS"),
     actorUserId: integer("actor_user_id").notNull(),
     actorName: text("actor_name").notNull(),
     actorEmail: text("actor_email").notNull(),
@@ -87,6 +88,7 @@ beforeAll(async () => {
     );
     CREATE TABLE "${isolated.schema}".design_formula_changes (
       id serial PRIMARY KEY,
+      entity text NOT NULL DEFAULT 'TOUS',
       actor_user_id integer NOT NULL,
       actor_name text NOT NULL,
       actor_email text NOT NULL,

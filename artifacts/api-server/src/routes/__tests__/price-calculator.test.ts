@@ -74,7 +74,7 @@ describe("Price Calculator", () => {
     role = "admin";
     const res = await request(app).get("/admin/price-calculator");
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ contingencyPercent: "10", marginPercent: "55", updatedAt: null });
+    expect(res.body).toEqual({ contingencyPercent: "10", marginPercent: "55", usdToGbpRate: null, updatedAt: null });
   });
 
   it.each(["admin", "superuser"])("lets %s save Admin defaults", async (r) => {
@@ -83,6 +83,23 @@ describe("Price Calculator", () => {
       .send({ contingencyPercent: "12.5", marginPercent: "60" });
     expect(res.status).toBe(200);
     expect(settings).toMatchObject({ contingencyPercent: "12.5", marginPercent: "60" });
+  });
+
+  it("saves and clears the global rate without changing saved ETO percentages", async () => {
+    const path = "/eto-requests/42/price-calculator";
+    expect((await request(app).put(path).send({ contingencyPercent: "20", marginPercent: "30" })).status).toBe(200);
+    role = "admin";
+    const defaults = { contingencyPercent: "10", marginPercent: "55" };
+    expect((await request(app).put("/admin/price-calculator").send({ ...defaults, usdToGbpRate: "0.80" })).body.usdToGbpRate).toBe("0.80");
+    for (const rate of ["0", "-1", "Infinity", "not a rate", 0.8]) {
+      expect((await request(app).put("/admin/price-calculator").send({ ...defaults, usdToGbpRate: rate })).status).toBe(422);
+    }
+    role = "art";
+    expect((await request(app).get(path)).body).toMatchObject({
+      contingencyPercent: "20", marginPercent: "30", usdToGbpRate: "0.80", saved: true,
+    });
+    role = "admin";
+    expect((await request(app).put("/admin/price-calculator").send({ ...defaults, usdToGbpRate: null })).body.usdToGbpRate).toBeNull();
   });
 
   it.each(["art", "engineering", "production", "sales"])("blocks %s from Admin defaults", async (r) => {

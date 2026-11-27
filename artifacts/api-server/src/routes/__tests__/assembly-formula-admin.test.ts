@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import express from "express";
 import request from "supertest";
+import { PgDialect } from "drizzle-orm/pg-core";
 
 const { assemblyFormulaSettingsTable, assemblyFormulaChangesTable, mockSelect, mockTransaction } = vi.hoisted(() => ({
   assemblyFormulaSettingsTable: { id: "id" },
-  assemblyFormulaChangesTable: { changedAt: "changedAt", id: "id" },
+  assemblyFormulaChangesTable: { changedAt: "changedAt", id: "id", entity: "entity" },
   mockSelect: vi.fn(),
   mockTransaction: vi.fn(),
 }));
@@ -43,7 +44,12 @@ describe("Admin assembly formula settings", () => {
     mockSelect.mockImplementation(() => ({
       from: (table: unknown) => table === assemblyFormulaSettingsTable
         ? { where: () => ({ limit: async () => saved ? [saved] : [] }) }
-        : { orderBy: async () => history.slice().reverse() },
+        : { where: (condition: Parameters<PgDialect["sqlToQuery"]>[0]) => ({
+            orderBy: async () => {
+              const entity = new PgDialect().sqlToQuery(condition).params.find((param) => param === "TOUS" || param === "TOUK");
+              return history.filter((row) => row.entity === entity).reverse();
+            },
+          }) },
     }));
     mockTransaction.mockImplementation(async (callback: (tx: any) => Promise<unknown>) => {
       let nextSaved = saved;
@@ -67,6 +73,17 @@ describe("Admin assembly formula settings", () => {
       history = nextHistory;
       return result;
     });
+  });
+
+  it("stores TOUK assembly formula and records separate GBP rate history", async () => {
+    expect((await request(app).get("/admin/assembly-formula?entity=TOUK")).body.hourlyRate).toBe("");
+    const savedUk = await request(app).put("/admin/assembly-formula?entity=TOUK")
+      .send({ hourlyRate: "60", hoursPerWeek: "35", capacityFactor: "0.5" });
+    expect(savedUk.status).toBe(200);
+    expect(saved).toMatchObject({ id: 2, hourlyRate: "60" });
+    expect(history[0]).toMatchObject({ entity: "TOUK", newHourlyRate: "60" });
+    expect((await request(app).get("/admin/assembly-formula/history")).body).toHaveLength(0);
+    expect((await request(app).get("/admin/assembly-formula/history?entity=TOUK")).body).toHaveLength(1);
   });
 
   it("starts at 70/40/0.65, saves admin updates, and records meaningful changes", async () => {

@@ -47,19 +47,9 @@ function buildApp() {
   const app = express();
   app.use(cookieParser());
   app.use(express.json());
-  app.use((req, _res, next) => {
-    (req as unknown as { log: { error: () => void; warn: () => void } }).log = {
-      error: () => {},
-      warn: () => {},
-    };
-    next();
-  });
   app.use(authMiddleware);
   app.use("/api", authRouter);
-  // Express only treats a handler as an error handler if it declares exactly
-  // 4 parameters (err, req, res, next) — a 3-parameter handler is silently
-  // skipped and the request falls through to Express's own default handler.
-  app.use((_error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  app.use((_error: unknown, _req: unknown, res: express.Response) => {
     res.status(500).json({ error: "Internal server error" });
   });
   return app;

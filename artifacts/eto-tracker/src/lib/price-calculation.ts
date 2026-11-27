@@ -1,5 +1,8 @@
 export type ReviewCost = { value?: string | null; currency?: string | null };
 export type QuoteCurrency = "USD" | "GBP";
+export function isCalculatorCurrency(value: unknown): value is QuoteCurrency {
+  return value === "USD" || value === "GBP";
+}
 export type SalesPriceSuggestion = { salesPrice: string; currency: QuoteCurrency };
 type Decimal = { numerator: bigint; denominator: bigint };
 
@@ -39,6 +42,14 @@ function wholeAmount(amount: Decimal): bigint {
 export function roundMoneyAmount(value: string | null | undefined): string | null {
   const amount = parseDecimal(value);
   return amount ? String(wholeAmount(amount)) : null;
+}
+
+export function convertedCostSource(original: ReviewCost | undefined, displayed: ReviewCost) {
+  const source = original?.currency?.trim().toUpperCase() || "USD";
+  const target = displayed.currency?.trim().toUpperCase() || "USD";
+  if (!original || !isCalculatorCurrency(source) || !isCalculatorCurrency(target) ||
+      source === target || !parseDecimal(original.value) || !parseDecimal(displayed.value)) return null;
+  return { value: original.value!, currency: source };
 }
 
 export function calculatePrice(
@@ -85,6 +96,38 @@ function convert(amount: Decimal, from: QuoteCurrency, rate: Decimal): Decimal {
 }
 
 const isQuoteCurrency = (currency: string): currency is QuoteCurrency => currency === "USD" || currency === "GBP";
+
+/** One complete calculator view; never add numbers in different currencies. */
+export function calculateCurrencyPrice(
+  costs: readonly [ReviewCost, ReviewCost, ReviewCost],
+  contingency: string,
+  margin: string,
+  currency: QuoteCurrency,
+  exchangeRate?: string | null,
+) {
+  const rate = validExchangeRate(exchangeRate) ? parseDecimal(exchangeRate) : null;
+  let issue: "unsupported-currency" | "missing-rate" | null = null;
+  const normalize = (cost: ReviewCost): ReviewCost => {
+    const source = cost.currency?.trim().toUpperCase() || "USD";
+    const amount = parseDecimal(cost.value);
+    if (!isQuoteCurrency(source)) {
+      issue = "unsupported-currency";
+      return { currency, value: null };
+    }
+    if (source !== currency && !rate) {
+      issue ??= "missing-rate";
+      return { currency, value: null };
+    }
+    return {
+      currency,
+      value: amount ? String(wholeAmount(source === currency ? amount : convert(amount, source, rate!))) : null,
+    };
+  };
+  const converted: [ReviewCost, ReviewCost, ReviewCost] = [
+    normalize(costs[0]), normalize(costs[1]), normalize(costs[2]),
+  ];
+  return { costs: converted, price: calculatePrice(converted, contingency, margin), issue };
+}
 
 export function calculateEntityPrice(
   costs: readonly [ReviewCost, ReviewCost, ReviewCost],

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { calculateEntityPrice, calculatePrice } from "../../../../eto-tracker/src/lib/price-calculation";
+import { calculateCurrencyPrice, calculateEntityPrice, calculatePrice, convertedCostSource } from "../../../../eto-tracker/src/lib/price-calculation";
 
 const costs = (a: string | null, b: string | null, c: string | null) => [
   { value: a, currency: "USD" }, { value: b, currency: "USD" }, { value: c, currency: "USD" },
@@ -102,5 +102,73 @@ describe("Entity quote pricing", () => {
       { value: "100", currency: "GBP" }, { value: "100", currency: "EUR" },
       { value: "20", currency: "GBP" },
     ], "0", "0", "GBP", "0.8")).toMatchObject({ proposed: {}, suggestion: null, price: { multiCurrency: true } });
+  });
+});
+
+describe("Single-currency calculator tabs", () => {
+  const mixed = [
+    { value: "100", currency: "GBP" }, { value: "100", currency: "USD" }, { value: "20", currency: "GBP" },
+  ] as const;
+
+  it("shows every cost and total in GBP, converting USD costs first", () => {
+    const view = calculateCurrencyPrice(mixed, "10", "50", "GBP", "0.8");
+    expect(view.costs).toEqual([
+      { value: "100", currency: "GBP" }, { value: "80", currency: "GBP" }, { value: "20", currency: "GBP" },
+    ]);
+    expect(view.price).toMatchObject({ contingencyCost: "20", marginCost: "110", salesPrice: "330", currency: "GBP", multiCurrency: false });
+    expect(view.issue).toBeNull();
+  });
+
+  it("shows the same costs and total in USD using the inverse rate", () => {
+    const view = calculateCurrencyPrice(mixed, "10", "50", "USD", "0.8");
+    expect(view.costs.map((cost) => cost.value)).toEqual(["125", "100", "25"]);
+    expect(view.price).toMatchObject({ contingencyCost: "25", marginCost: "138", salesPrice: "413", currency: "USD", multiCurrency: false });
+  });
+
+  it.each(["USD", "GBP"] as const)("sums displayed whole-number lines exactly in %s", (currency) => {
+    const view = calculateCurrencyPrice(mixed, "10", "50", currency, "0.73");
+    const sum = view.costs.reduce((total, cost) => total + BigInt(cost.value!), 0n)
+      + BigInt(view.price!.contingencyCost) + BigInt(view.price!.marginCost);
+    expect(String(sum)).toBe(view.price!.salesPrice);
+    expect(mixed[0]).toEqual({ value: "100", currency: "GBP" });
+  });
+
+  it("does not relabel unconverted costs or offer a mixed-currency total without a rate", () => {
+    const view = calculateCurrencyPrice(mixed, "10", "50", "GBP", null);
+    expect(view.price).toBeNull();
+    expect(view.issue).toBe("missing-rate");
+    expect(view.costs[1]).toEqual({ value: null, currency: "GBP" });
+  });
+
+  it("allows the original currency without a rate and preserves zero", () => {
+    expect(calculateCurrencyPrice(costs("0", "100", "0"), "0", "0", "USD").price?.salesPrice).toBe("100");
+  });
+
+  it("does not invent conversions for EUR, missing costs, or an invalid rate", () => {
+    expect(calculateCurrencyPrice([{ value: "100", currency: "EUR" }, mixed[1], mixed[2]], "10", "50", "GBP", "0.8"))
+      .toMatchObject({ price: null, issue: "unsupported-currency" });
+    expect(calculateCurrencyPrice(costs(null, "100", "0"), "10", "50", "USD", "0.8").price).toBeNull();
+    expect(calculateCurrencyPrice(mixed, "10", "50", "GBP", "0").issue).toBe("missing-rate");
+  });
+});
+
+describe("Converted amount indicators", () => {
+  it("retains the original amount and currency in both conversion directions", () => {
+    expect(convertedCostSource({ value: "3000", currency: "GBP" }, { value: "3750", currency: "USD" }))
+      .toEqual({ value: "3000", currency: "GBP" });
+    expect(convertedCostSource({ value: "3000", currency: "USD" }, { value: "2400", currency: "GBP" }))
+      .toEqual({ value: "3000", currency: "USD" });
+  });
+
+  it("marks conversions even when zero or rounding leaves the numeric amount unchanged", () => {
+    expect(convertedCostSource({ value: "0", currency: "USD" }, { value: "0", currency: "GBP" })).not.toBeNull();
+    expect(convertedCostSource({ value: "1", currency: "USD" }, { value: "1", currency: "GBP" })).not.toBeNull();
+  });
+
+  it("does not mark original-currency amounts, failed conversions, or missing values", () => {
+    expect(convertedCostSource({ value: "100", currency: "USD" }, { value: "100", currency: "USD" })).toBeNull();
+    expect(convertedCostSource({ value: "100", currency: "EUR" }, { value: null, currency: "USD" })).toBeNull();
+    expect(convertedCostSource({ value: "100", currency: "GBP" }, { value: null, currency: "USD" })).toBeNull();
+    expect(convertedCostSource(undefined, { value: "100", currency: "USD" })).toBeNull();
   });
 });

@@ -5,7 +5,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 
   const { designFormulaSettingsTable, designFormulaChangesTable, mockSelect, mockTransaction, mockWhere } = vi.hoisted(() => ({
   designFormulaSettingsTable: { id: "id" },
-  designFormulaChangesTable: { changedAt: "changedAt", id: "id" },
+  designFormulaChangesTable: { changedAt: "changedAt", id: "id", entity: "entity" },
   mockSelect: vi.fn(),
   mockTransaction: vi.fn(),
   mockWhere: vi.fn(),
@@ -49,9 +49,11 @@ describe("Admin design formula settings", () => {
             where: (condition: unknown) => {
               mockWhere(condition);
               const { params } = new PgDialect().sqlToQuery(condition as Parameters<PgDialect["sqlToQuery"]>[0]);
-              const cursor = params[params.length - 1] as number;
+              const entity = params.find((param) => param === "TOUS" || param === "TOUK");
+              const cursor = params.find((param) => typeof param === "number") as number | undefined;
               return { orderBy: () => ({ limit: async (count: number) =>
-                history.filter((row) => (row.id as number) < cursor).reverse().slice(0, count) }) };
+                history.filter((row) => (row.entity ?? "TOUS") === entity &&
+                  (cursor === undefined || (row.id as number) < cursor)).reverse().slice(0, count) }) };
             },
             orderBy: () => ({ limit: async (count: number) => history.slice().reverse().slice(0, count) }),
           },
@@ -143,5 +145,17 @@ describe("Admin design formula settings", () => {
     expect(mockWhere).toHaveBeenCalled();
     expect((await request(app).get("/admin/design-formula/history?cursor=invalid")).status).toBe(400);
     expect((await request(app).get("/admin/design-formula/history?cursor=0")).status).toBe(400);
+  });
+
+  it("writes TOUK settings to row 2 and keeps its audit entries out of TOUS", async () => {
+    expect((await request(app).get("/admin/design-formula?entity=TOUK")).body.hourlyRate).toBe("");
+    const savedUk = await request(app).put("/admin/design-formula?entity=TOUK")
+      .send({ hourlyRate: "90", hoursPerWeek: "35", capacityFactor: "0.4" });
+    expect(savedUk.status).toBe(200);
+    expect(saved).toMatchObject({ id: 2, hourlyRate: "90" });
+    expect(history[0]).toMatchObject({ entity: "TOUK", newHourlyRate: "90" });
+    expect((await request(app).get("/admin/design-formula/history")).body.items).toHaveLength(0);
+    expect((await request(app).get("/admin/design-formula/history?entity=TOUK")).body.items).toHaveLength(1);
+    expect((await request(app).get("/admin/design-formula?entity=invalid")).status).toBe(400);
   });
 });
