@@ -15,6 +15,4 @@ export type TransitionInputProductionProcurementCostCurrency = typeof Transition
 export const TransitionInputProductionProcurementCostCurrency = {
   USD: 'USD',
   GBP: 'GBP',
-  EUR: 'EUR',
-  CNY: 'CNY',
 } as const;

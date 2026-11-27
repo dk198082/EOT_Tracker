@@ -626,8 +626,6 @@ export type TransitionInputProductionProcurementCostCurrency = typeof Transition
 export const TransitionInputProductionProcurementCostCurrency = {
   USD: 'USD',
   GBP: 'GBP',
-  EUR: 'EUR',
-  CNY: 'CNY',
 } as const;
 
 /**
@@ -1108,14 +1106,15 @@ export interface EngineeringOutputInput {
   notes?: string | null;
 }
 
+/**
+ * USD or GBP only. Omission retains an existing supported currency.
+ */
 export type ProductionOutputInputProcurementCostCurrency = typeof ProductionOutputInputProcurementCostCurrency[keyof typeof ProductionOutputInputProcurementCostCurrency];
 
 
 export const ProductionOutputInputProcurementCostCurrency = {
   USD: 'USD',
   GBP: 'GBP',
-  EUR: 'EUR',
-  CNY: 'CNY',
 } as const;
 
 export interface ProductionOutputInput {
@@ -1134,6 +1133,7 @@ export interface ProductionOutputInput {
      * @pattern ^[0-9]*$
      */
   procurementCost?: string | null;
+  /** USD or GBP only. Omission retains an existing supported currency. */
   procurementCostCurrency?: ProductionOutputInputProcurementCostCurrency;
   /**
      * Procurement lead time in weeks

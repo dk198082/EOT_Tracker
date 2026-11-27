@@ -24,6 +24,7 @@ export interface ProductionOutputInput {
      * @pattern ^[0-9]*$
      */
   procurementCost?: string | null;
+  /** USD or GBP only. Omission retains an existing supported currency. */
   procurementCostCurrency?: ProductionOutputInputProcurementCostCurrency;
   /**
      * Procurement lead time in weeks

@@ -6,12 +6,13 @@
  * OpenAPI spec version: 0.1.0
  */
 
+/**
+ * USD or GBP only. Omission retains an existing supported currency.
+ */
 export type ProductionOutputInputProcurementCostCurrency = typeof ProductionOutputInputProcurementCostCurrency[keyof typeof ProductionOutputInputProcurementCostCurrency];
 
 
 export const ProductionOutputInputProcurementCostCurrency = {
   USD: 'USD',
   GBP: 'GBP',
-  EUR: 'EUR',
-  CNY: 'CNY',
 } as const;

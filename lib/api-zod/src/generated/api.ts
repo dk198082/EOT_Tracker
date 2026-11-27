@@ -933,7 +933,7 @@ export const SubmitTransitionBody = zod.object({
   "engineeringRiskScore": zod.union([zod.literal('Low'),zod.literal('Med'),zod.literal('High'),zod.literal(null)]).nullish().describe('Review risk assessment; null for reviews without a recorded score'),
   "engineeringRiskNotes": zod.string().nullish().describe('Required explanation when engineeringRiskScore is High'),
   "productionProcurementCost": zod.string().regex(submitTransitionBodyProductionProcurementCostRegExp).nullish().describe('Required for production-approve; non-negative amount'),
-  "productionProcurementCostCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).optional().describe('Defaults to GBP for TOUK and USD otherwise.'),
+  "productionProcurementCostCurrency": zod.enum(['USD', 'GBP']).optional().describe('Defaults to GBP for TOUK and USD otherwise.'),
   "productionProcurementLeadTime": zod.string().nullish().describe('Required for production-approve; enter in weeks'),
   "productionAssemblyTimeHours": zod.string().nullish().describe('Required for production-approve; enter in hours'),
   "productionNotes": zod.string().nullish(),
@@ -1304,13 +1304,13 @@ export const UpsertProductionOutputParams = zod.object({
 })
 
 export const upsertProductionOutputBodyProcurementCostRegExp = new RegExp('^[0-9]*$');
-export const upsertProductionOutputBodyProcurementCostCurrencyDefault = `USD`;
+
 
 export const UpsertProductionOutputBody = zod.object({
   "mfgLeadtime": zod.string().nullish().describe('Lead time in weeks'),
   "prodLeadtime": zod.string().nullish().describe('Legacy production lead time in weeks'),
   "procurementCost": zod.string().regex(upsertProductionOutputBodyProcurementCostRegExp).nullish(),
-  "procurementCostCurrency": zod.enum(['USD', 'GBP', 'EUR', 'CNY']).default(upsertProductionOutputBodyProcurementCostCurrencyDefault),
+  "procurementCostCurrency": zod.enum(['USD', 'GBP']).optional().describe('USD or GBP only. Omission retains an existing supported currency.'),
   "procurementLeadTime": zod.string().nullish().describe('Procurement lead time in weeks'),
   "assemblyTimeHours": zod.string().nullish().describe('Assembly time in hours'),
   "riskScore": zod.union([zod.literal('Low'),zod.literal('Med'),zod.literal('High'),zod.literal(null)]).nullish().describe('Review risk assessment; null for reviews without a recorded score'),

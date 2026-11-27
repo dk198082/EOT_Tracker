@@ -1951,7 +1951,7 @@ components:
           description: "Required for production-approve; non-negative amount"
         productionProcurementCostCurrency:
           type: string
-          enum: [USD, GBP, EUR, CNY]
+          enum: [USD, GBP]
           description: Defaults to GBP for TOUK and USD otherwise.
         productionProcurementLeadTime:
           type: ["string", "null"]
@@ -2305,8 +2305,8 @@ components:
           pattern: '^[0-9]*$'
         procurementCostCurrency:
           type: string
-          enum: [USD, GBP, EUR, CNY]
-          default: USD
+          enum: [USD, GBP]
+          description: USD or GBP only. Omission retains an existing supported currency.
         procurementLeadTime:
           type: ["string", "null"]
           description: "Procurement lead time in weeks"
