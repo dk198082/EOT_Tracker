@@ -46,11 +46,7 @@ app.use(
       if (!origin || trustedOriginsSet.has(origin)) {
         callback(null, true);
       } else {
-        callback(
-          new Error(
-            `CORS: origin '${origin}' is not in the allowed list`,
-          ),
-        );
+        callback(null, false);
       }
     },
   }),
