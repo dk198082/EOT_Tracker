@@ -2,7 +2,7 @@ export function getTrustedOrigins(
   env: NodeJS.ProcessEnv = process.env,
 ): Set<string> {
   const origins = new Set<string>([
-    "http://localhost:5173",
+    "http://localhost:5175",
     "http://localhost:3000",
   ]);
 
