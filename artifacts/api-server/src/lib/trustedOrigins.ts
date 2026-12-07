@@ -2,8 +2,14 @@ export function getTrustedOrigins(
   env: NodeJS.ProcessEnv = process.env,
 ): Set<string> {
   const origins = new Set<string>([
-    "http://localhost:5175",
+    "http://localhost:5173",
     "http://localhost:3000",
+
+    // Production Digital Workspace
+    "https://digitalworkspace-h7bzbcbyeka0h2fr.westus3-01.azurewebsites.net/",
+
+    // Production ETO Tracker
+    "https://eottraceprod-bmashte5h8cbahfg.eastus2-01.azurewebsites.net",
   ]);
 
   if (env.REPLIT_DEV_DOMAIN) {
