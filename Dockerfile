@@ -33,7 +33,6 @@ RUN corepack enable
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY artifacts/api-server/package.json artifacts/api-server/package.json
 COPY artifacts/eto-tracker/package.json artifacts/eto-tracker/package.json
-COPY artifacts/mockup-sandbox/package.json artifacts/mockup-sandbox/package.json
 COPY lib/db/package.json lib/db/package.json
 COPY lib/api-zod/package.json lib/api-zod/package.json
 COPY lib/api-client-react/package.json lib/api-client-react/package.json
