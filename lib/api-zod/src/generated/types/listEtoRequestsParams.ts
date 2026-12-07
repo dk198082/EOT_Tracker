@@ -6,8 +6,24 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ListEtoRequestsArchive } from './listEtoRequestsArchive';
+import type { ListEtoRequestsPersonalView } from './listEtoRequestsPersonalView';
+import type { ListEtoRequestsSortBy } from './listEtoRequestsSortBy';
+import type { ListEtoRequestsSortDirection } from './listEtoRequestsSortDirection';
 
 export type ListEtoRequestsParams = {
+/**
+ * Sort matching requests before pagination. Blank values appear last; equal values use request ID as a stable tie-breaker.
+ */
+sortBy?: ListEtoRequestsSortBy;
+sortDirection?: ListEtoRequestsSortDirection;
+/**
+ * Personal report for the authenticated user only. Engineering and Production include recorded departmental assignment or any review/output activity, not just the latest output author. Current assignments exclude terminal requests. All views exclude archived requests by default.
+ */
+personalView?: ListEtoRequestsPersonalView;
+/**
+ * JSON object of column filters: etoNumber, customerName, machineType (System Type), quoteNumber, entity, distributor, requestType, submittedByName, artReviewEnteredByName, engineeringEnteredByName, productionEnteredByName, artFinalEnteredByName (text contains); createdOn, updatedOn, artReviewEnteredOn, engineeringEnteredOn, productionEnteredOn, artFinalEnteredOn (YYYY-MM-DD UTC); dueOn (YYYY-MM-DD). User dropdowns use exact positive user IDs: submittedById, artReviewEnteredById, engineeringEnteredById, productionEnteredById, artFinalEnteredById. When supplied, filter and paginate individual matching requests rather than expanding split families.
+ */
+columnFilters?: string;
 search?: string;
 stage?: string;
 assigneeId?: number;

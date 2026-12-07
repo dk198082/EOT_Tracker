@@ -3373,7 +3373,7 @@ export const getGetEtoPriceCalculatorUrl = (id: number,) => {
 }
 
 /**
- * @summary Get saved ETO percentages or current defaults if not yet saved
+ * @summary Get saved ETO percentages or current defaults if not yet saved (ART or SuperUser)
  */
 export const getEtoPriceCalculator = async (id: number, options?: Parameters<typeof customFetch>[1]): Promise<EtoPriceCalculator> => {
 
@@ -3397,7 +3397,7 @@ export const getGetEtoPriceCalculatorQueryKey = (id: number,) => {
     }
 
 
-export const getGetEtoPriceCalculatorQueryOptions = <TData = Awaited<ReturnType<typeof getEtoPriceCalculator>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEtoPriceCalculator>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getGetEtoPriceCalculatorQueryOptions = <TData = Awaited<ReturnType<typeof getEtoPriceCalculator>>, TError = ErrorType<void>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEtoPriceCalculator>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -3416,14 +3416,14 @@ const {query: queryOptions, request: requestOptions} = options ?? {};
 }
 
 export type GetEtoPriceCalculatorQueryResult = NonNullable<Awaited<ReturnType<typeof getEtoPriceCalculator>>>
-export type GetEtoPriceCalculatorQueryError = ErrorType<unknown>
+export type GetEtoPriceCalculatorQueryError = ErrorType<void>
 
 
 /**
- * @summary Get saved ETO percentages or current defaults if not yet saved
+ * @summary Get saved ETO percentages or current defaults if not yet saved (ART or SuperUser)
  */
 
-export function useGetEtoPriceCalculator<TData = Awaited<ReturnType<typeof getEtoPriceCalculator>>, TError = ErrorType<unknown>>(
+export function useGetEtoPriceCalculator<TData = Awaited<ReturnType<typeof getEtoPriceCalculator>>, TError = ErrorType<void>>(
  id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getEtoPriceCalculator>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {

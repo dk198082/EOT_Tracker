@@ -14,6 +14,46 @@ import type { LinkedEtoRequest } from './linkedEtoRequest';
 
 export interface EtoRequest {
   /**
+     * Recorded employee who most recently completed ART Review; never inferred from the current assignee.
+     * @nullable
+     */
+  artReviewEnteredByName?: string | null;
+  /**
+     * Recorded employee who last saved Engineering Output.
+     * @nullable
+     */
+  engineeringEnteredByName?: string | null;
+  /**
+     * Recorded employee who last saved Production Output.
+     * @nullable
+     */
+  productionEnteredByName?: string | null;
+  /**
+     * Recorded employee who last saved ART Final Output.
+     * @nullable
+     */
+  artFinalEnteredByName?: string | null;
+  /**
+     * Timestamp of the same completion event used for artReviewEnteredByName.
+     * @nullable
+     */
+  artReviewEnteredAt?: Date | null;
+  /**
+     * Timestamp of the same saved activity used for engineeringEnteredByName.
+     * @nullable
+     */
+  engineeringEnteredAt?: Date | null;
+  /**
+     * Timestamp of the same saved activity used for productionEnteredByName.
+     * @nullable
+     */
+  productionEnteredAt?: Date | null;
+  /**
+     * Timestamp of the same saved activity used for artFinalEnteredByName.
+     * @nullable
+     */
+  artFinalEnteredAt?: Date | null;
+  /**
      * Entity selected during ART Review
      * @nullable
      */

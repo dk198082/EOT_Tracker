@@ -347,6 +347,29 @@ paths:
       tags: [eto-requests]
       summary: List ETO requests with search and filter
       parameters:
+        - name: sortBy
+          in: query
+          description: Sort matching requests before pagination. Blank values appear last; equal values use request ID as a stable tie-breaker.
+          schema:
+            type: string
+            enum: [etoNumber, customerName, machineType, quoteNumber, stage, assigneeName, submittedByName, artReviewEnteredByName, engineeringEnteredByName, productionEnteredByName, artFinalEnteredByName, createdAt, entity, dueDate, updatedAt, requestType, distributor, artReviewEnteredAt, engineeringEnteredAt, productionEnteredAt, artFinalEnteredAt]
+        - name: sortDirection
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+            default: desc
+        - name: personalView
+          in: query
+          description: 'Personal report for the authenticated user only. Engineering and Production include recorded departmental assignment or any review/output activity, not just the latest output author. Current assignments exclude terminal requests. All views exclude archived requests by default.'
+          schema:
+            type: string
+            enum: [assigned, engineering, production, submitted, art]
+        - name: columnFilters
+          in: query
+          description: 'JSON object of column filters: etoNumber, customerName, machineType (System Type), quoteNumber, entity, distributor, requestType, submittedByName, artReviewEnteredByName, engineeringEnteredByName, productionEnteredByName, artFinalEnteredByName (text contains); createdOn, updatedOn, artReviewEnteredOn, engineeringEnteredOn, productionEnteredOn, artFinalEnteredOn (YYYY-MM-DD UTC); dueOn (YYYY-MM-DD). User dropdowns use exact positive user IDs: submittedById, artReviewEnteredById, engineeringEnteredById, productionEnteredById, artFinalEnteredById. When supplied, filter and paginate individual matching requests rather than expanding split families.'
+          schema:
+            type: string
         - name: search
           in: query
           schema:
@@ -1006,7 +1029,7 @@ paths:
           type: integer
     get:
       operationId: getEtoPriceCalculator
-      summary: Get saved ETO percentages or current defaults if not yet saved
+      summary: Get saved ETO percentages or current defaults if not yet saved (ART or SuperUser)
       responses:
         "200":
           description: ETO Price Calculator percentages
@@ -1014,6 +1037,8 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EtoPriceCalculator"
+        "403":
+          description: Only ART or SuperUser may view the Price Calculator
     put:
       operationId: updateEtoPriceCalculator
       summary: Save percentages for an ETO during ART Final Review (ART or SuperUser)
@@ -1554,6 +1579,34 @@ components:
         - updatedAt
         - overdue
       properties:
+        artReviewEnteredByName:
+          type: ["string", "null"]
+          description: "Recorded employee who most recently completed ART Review; never inferred from the current assignee."
+        engineeringEnteredByName:
+          type: ["string", "null"]
+          description: "Recorded employee who last saved Engineering Output."
+        productionEnteredByName:
+          type: ["string", "null"]
+          description: "Recorded employee who last saved Production Output."
+        artFinalEnteredByName:
+          type: ["string", "null"]
+          description: "Recorded employee who last saved ART Final Output."
+        artReviewEnteredAt:
+          type: ["string", "null"]
+          format: date-time
+          description: "Timestamp of the same completion event used for artReviewEnteredByName."
+        engineeringEnteredAt:
+          type: ["string", "null"]
+          format: date-time
+          description: "Timestamp of the same saved activity used for engineeringEnteredByName."
+        productionEnteredAt:
+          type: ["string", "null"]
+          format: date-time
+          description: "Timestamp of the same saved activity used for productionEnteredByName."
+        artFinalEnteredAt:
+          type: ["string", "null"]
+          format: date-time
+          description: "Timestamp of the same saved activity used for artFinalEnteredByName."
         entity:
           type: ["string", "null"]
           enum: [TOUS, TOUK, null]

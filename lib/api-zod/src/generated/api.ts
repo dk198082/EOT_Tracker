@@ -272,11 +272,16 @@ export const DeleteUserResponse = zod.void()
 /**
  * @summary List ETO requests with search and filter
  */
+export const listEtoRequestsQuerySortDirectionDefault = `desc`;
 export const listEtoRequestsQueryPageDefault = 1;
 export const listEtoRequestsQueryLimitDefault = 50;
 export const listEtoRequestsQueryArchiveDefault = `active`;
 
 export const ListEtoRequestsQueryParams = zod.object({
+  "sortBy": zod.enum(['etoNumber', 'customerName', 'machineType', 'quoteNumber', 'stage', 'assigneeName', 'submittedByName', 'artReviewEnteredByName', 'engineeringEnteredByName', 'productionEnteredByName', 'artFinalEnteredByName', 'createdAt', 'entity', 'dueDate', 'updatedAt', 'requestType', 'distributor', 'artReviewEnteredAt', 'engineeringEnteredAt', 'productionEnteredAt', 'artFinalEnteredAt']).optional().describe('Sort matching requests before pagination. Blank values appear last; equal values use request ID as a stable tie-breaker.'),
+  "sortDirection": zod.enum(['asc', 'desc']).default(listEtoRequestsQuerySortDirectionDefault),
+  "personalView": zod.enum(['assigned', 'engineering', 'production', 'submitted', 'art']).optional().describe('Personal report for the authenticated user only. Engineering and Production include recorded departmental assignment or any review\/output activity, not just the latest output author. Current assignments exclude terminal requests. All views exclude archived requests by default.'),
+  "columnFilters": zod.coerce.string().optional().describe('JSON object of column filters: etoNumber, customerName, machineType (System Type), quoteNumber, entity, distributor, requestType, submittedByName, artReviewEnteredByName, engineeringEnteredByName, productionEnteredByName, artFinalEnteredByName (text contains); createdOn, updatedOn, artReviewEnteredOn, engineeringEnteredOn, productionEnteredOn, artFinalEnteredOn (YYYY-MM-DD UTC); dueOn (YYYY-MM-DD). User dropdowns use exact positive user IDs: submittedById, artReviewEnteredById, engineeringEnteredById, productionEnteredById, artFinalEnteredById. When supplied, filter and paginate individual matching requests rather than expanding split families.'),
   "search": zod.coerce.string().optional(),
   "stage": zod.coerce.string().optional(),
   "assigneeId": zod.coerce.number().int().optional(),
@@ -297,6 +302,14 @@ export const listEtoRequestsResponseItemsItemIncludeProductionReviewDefault = tr
 export const ListEtoRequestsResponse = zod.object({
   "migrationEpoch": zod.string().nullish(),
   "items": zod.array(zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),
@@ -412,6 +425,14 @@ export const createEtoRequestResponseIncludeEngineeringReviewDefault = true;
 export const createEtoRequestResponseIncludeProductionReviewDefault = true;
 
 export const CreateEtoRequestResponse = zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),
@@ -493,6 +514,14 @@ export const getEtoRequestResponseIncludeEngineeringReviewDefault = true;
 export const getEtoRequestResponseIncludeProductionReviewDefault = true;
 
 export const GetEtoRequestResponse = zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),
@@ -604,6 +633,14 @@ export const updateEtoRequestResponseIncludeEngineeringReviewDefault = true;
 export const updateEtoRequestResponseIncludeProductionReviewDefault = true;
 
 export const UpdateEtoRequestResponse = zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),
@@ -727,6 +764,14 @@ export const splitEtoRequestResponseChildrenItemIncludeProductionReviewDefault =
 
 export const SplitEtoRequestResponse = zod.object({
   "original": zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),
@@ -793,6 +838,14 @@ export const SplitEtoRequestResponse = zod.object({
   "overdue": zod.boolean().describe('True when the request has been inactive past the inactivity threshold (engineering-review: 5 days, others: 3 days)')
 }),
   "children": zod.array(zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),
@@ -953,6 +1006,14 @@ export const submitTransitionResponseIncludeEngineeringReviewDefault = true;
 export const submitTransitionResponseIncludeProductionReviewDefault = true;
 
 export const SubmitTransitionResponse = zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),
@@ -1465,7 +1526,7 @@ export const UpdatePriceCalculatorDefaultsResponse = zod.object({
 
 
 /**
- * @summary Get saved ETO percentages or current defaults if not yet saved
+ * @summary Get saved ETO percentages or current defaults if not yet saved (ART or SuperUser)
  */
 export const GetEtoPriceCalculatorParams = zod.object({
   "id": zod.coerce.number().int()
@@ -1692,6 +1753,14 @@ export const getMyQueueResponseIncludeEngineeringReviewDefault = true;
 export const getMyQueueResponseIncludeProductionReviewDefault = true;
 
 export const GetMyQueueResponseItem = zod.object({
+  "artReviewEnteredByName": zod.string().nullish().describe('Recorded employee who most recently completed ART Review; never inferred from the current assignee.'),
+  "engineeringEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Engineering Output.'),
+  "productionEnteredByName": zod.string().nullish().describe('Recorded employee who last saved Production Output.'),
+  "artFinalEnteredByName": zod.string().nullish().describe('Recorded employee who last saved ART Final Output.'),
+  "artReviewEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same completion event used for artReviewEnteredByName.'),
+  "engineeringEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for engineeringEnteredByName.'),
+  "productionEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for productionEnteredByName.'),
+  "artFinalEnteredAt": zod.coerce.date().nullish().describe('Timestamp of the same saved activity used for artFinalEnteredByName.'),
   "entity": zod.union([zod.literal('TOUS'),zod.literal('TOUK'),zod.literal(null)]).nullish().describe('Entity selected during ART Review'),
   "recordKey": zod.string().optional().describe('Server-owned stable record identity; send x-eto-record-key on every record mutation after schema cutover.'),
   "migrationEpoch": zod.string().optional().describe('Server-owned cutover epoch; send x-eto-migration-epoch on every ETO mutation, including creation.'),

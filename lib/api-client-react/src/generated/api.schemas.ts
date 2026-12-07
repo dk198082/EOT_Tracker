@@ -326,6 +326,46 @@ export interface LinkedEtoRequest {
 
 export interface EtoRequest {
   /**
+     * Recorded employee who most recently completed ART Review; never inferred from the current assignee.
+     * @nullable
+     */
+  artReviewEnteredByName?: string | null;
+  /**
+     * Recorded employee who last saved Engineering Output.
+     * @nullable
+     */
+  engineeringEnteredByName?: string | null;
+  /**
+     * Recorded employee who last saved Production Output.
+     * @nullable
+     */
+  productionEnteredByName?: string | null;
+  /**
+     * Recorded employee who last saved ART Final Output.
+     * @nullable
+     */
+  artFinalEnteredByName?: string | null;
+  /**
+     * Timestamp of the same completion event used for artReviewEnteredByName.
+     * @nullable
+     */
+  artReviewEnteredAt?: string | null;
+  /**
+     * Timestamp of the same saved activity used for engineeringEnteredByName.
+     * @nullable
+     */
+  engineeringEnteredAt?: string | null;
+  /**
+     * Timestamp of the same saved activity used for productionEnteredByName.
+     * @nullable
+     */
+  productionEnteredAt?: string | null;
+  /**
+     * Timestamp of the same saved activity used for artFinalEnteredByName.
+     * @nullable
+     */
+  artFinalEnteredAt?: string | null;
+  /**
      * Entity selected during ART Review
      * @nullable
      */
@@ -1314,6 +1354,19 @@ role?: string;
 };
 
 export type ListEtoRequestsParams = {
+/**
+ * Sort matching requests before pagination. Blank values appear last; equal values use request ID as a stable tie-breaker.
+ */
+sortBy?: ListEtoRequestsSortBy;
+sortDirection?: ListEtoRequestsSortDirection;
+/**
+ * Personal report for the authenticated user only. Engineering and Production include recorded departmental assignment or any review/output activity, not just the latest output author. Current assignments exclude terminal requests. All views exclude archived requests by default.
+ */
+personalView?: ListEtoRequestsPersonalView;
+/**
+ * JSON object of column filters: etoNumber, customerName, machineType (System Type), quoteNumber, entity, distributor, requestType, submittedByName, artReviewEnteredByName, engineeringEnteredByName, productionEnteredByName, artFinalEnteredByName (text contains); createdOn, updatedOn, artReviewEnteredOn, engineeringEnteredOn, productionEnteredOn, artFinalEnteredOn (YYYY-MM-DD UTC); dueOn (YYYY-MM-DD). User dropdowns use exact positive user IDs: submittedById, artReviewEnteredById, engineeringEnteredById, productionEnteredById, artFinalEnteredById. When supplied, filter and paginate individual matching requests rather than expanding split families.
+ */
+columnFilters?: string;
 search?: string;
 stage?: string;
 assigneeId?: number;
@@ -1336,6 +1389,52 @@ splitOnly?: boolean;
  */
 archive?: ListEtoRequestsArchive;
 };
+
+export type ListEtoRequestsSortBy = typeof ListEtoRequestsSortBy[keyof typeof ListEtoRequestsSortBy];
+
+
+export const ListEtoRequestsSortBy = {
+  etoNumber: 'etoNumber',
+  customerName: 'customerName',
+  machineType: 'machineType',
+  quoteNumber: 'quoteNumber',
+  stage: 'stage',
+  assigneeName: 'assigneeName',
+  submittedByName: 'submittedByName',
+  artReviewEnteredByName: 'artReviewEnteredByName',
+  engineeringEnteredByName: 'engineeringEnteredByName',
+  productionEnteredByName: 'productionEnteredByName',
+  artFinalEnteredByName: 'artFinalEnteredByName',
+  createdAt: 'createdAt',
+  entity: 'entity',
+  dueDate: 'dueDate',
+  updatedAt: 'updatedAt',
+  requestType: 'requestType',
+  distributor: 'distributor',
+  artReviewEnteredAt: 'artReviewEnteredAt',
+  engineeringEnteredAt: 'engineeringEnteredAt',
+  productionEnteredAt: 'productionEnteredAt',
+  artFinalEnteredAt: 'artFinalEnteredAt',
+} as const;
+
+export type ListEtoRequestsSortDirection = typeof ListEtoRequestsSortDirection[keyof typeof ListEtoRequestsSortDirection];
+
+
+export const ListEtoRequestsSortDirection = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;
+
+export type ListEtoRequestsPersonalView = typeof ListEtoRequestsPersonalView[keyof typeof ListEtoRequestsPersonalView];
+
+
+export const ListEtoRequestsPersonalView = {
+  assigned: 'assigned',
+  engineering: 'engineering',
+  production: 'production',
+  submitted: 'submitted',
+  art: 'art',
+} as const;
 
 export type ListEtoRequestsArchive = typeof ListEtoRequestsArchive[keyof typeof ListEtoRequestsArchive];
 
