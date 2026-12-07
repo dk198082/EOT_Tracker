@@ -1,6 +1,6 @@
+import express, { type Express } from "express";
 import path from "node:path";
 import fs from "node:fs";
-import express, { type Express } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
@@ -13,7 +13,7 @@ const app: Express = express();
 
 // AZURE: Azure App Service/Container Apps sits behind a reverse proxy (TLS
 // terminates there, not here). Without this, req.protocol/req.secure and the
-// client IP used for logging would be wrong.
+// client IP used for logging/rate-limiting would be wrong.
 app.set("trust proxy", 1);
 
 app.use(
