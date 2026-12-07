@@ -154,9 +154,9 @@ router.put("/engineering-output", requireAuth, async (req, res, next) => {
     };
 
     let changes: Array<{ field: string; oldValue: string | null; newValue: string | null }> = [];
-    if (existing) {
+    {
       for (const [k, label] of Object.entries(fieldLabels)) {
-        const oldVal = (existing as unknown as Record<string, string | null>)[k] ?? null;
+        const oldVal = (existing as unknown as Record<string, string | null> | undefined)?.[k] ?? null;
         const newVal = (incoming as unknown as Record<string, string | null>)[k] ?? null;
         if (oldVal !== newVal) changes.push({ field: label, oldValue: oldVal, newValue: newVal });
       }
@@ -343,9 +343,9 @@ router.put("/production-output", requireAuth, async (req, res, next) => {
     };
 
     let changes: Array<{ field: string; oldValue: string | null; newValue: string | null }> = [];
-    if (existing) {
+    {
       for (const [k, label] of Object.entries(fieldLabels)) {
-        const oldVal = (existing as unknown as Record<string, string | null>)[k] ?? null;
+        const oldVal = (existing as unknown as Record<string, string | null> | undefined)?.[k] ?? null;
         const newVal = (incoming as unknown as Record<string, string | null>)[k] ?? null;
         if (oldVal !== newVal) changes.push({ field: label, oldValue: oldVal, newValue: newVal });
       }
@@ -478,9 +478,9 @@ router.put("/art-final-output", requireAuth, async (req, res, next) => {
     };
 
     let changes: Array<{ field: string; oldValue: string | null; newValue: string | null }> = [];
-    if (existing) {
+    {
       for (const [k, label] of Object.entries(fieldLabels)) {
-        const oldVal = (existing as unknown as Record<string, string | null>)[k] ?? null;
+        const oldVal = (existing as unknown as Record<string, string | null> | undefined)?.[k] ?? null;
         const newVal = (incoming as unknown as Record<string, string | null>)[k] ?? null;
         if (oldVal !== newVal) changes.push({ field: label, oldValue: oldVal, newValue: newVal });
       }

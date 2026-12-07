@@ -112,13 +112,24 @@ describe("Price Calculator", () => {
     expect(mocks.insert).not.toHaveBeenCalled();
   });
 
-  it("lets ART read effective defaults without Admin access", async () => {
+  it.each(["art", "superuser"])("lets %s read effective defaults", async (r) => {
+    role = r;
     settings = { contingencyPercent: "18", marginPercent: "62", updatedAt: new Date() };
     const res = await request(app).get("/eto-requests/42/price-calculator");
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ contingencyPercent: "18", marginPercent: "62", saved: false });
     expect(mocks.insert).not.toHaveBeenCalled();
   });
+
+  it.each(["sales", "engineering", "production", "eng-prod", "admin", "none"])(
+    "blocks %s from reading ETO calculator data", async (r) => {
+      role = r;
+      const res = await request(app).get("/eto-requests/42/price-calculator");
+      expect(res.status).toBe(403);
+      expect(mocks.select).not.toHaveBeenCalled();
+      expect(mocks.insert).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["art", "superuser"])("saves per-ETO values as %s and records the audit actor", async (r) => {
     role = r;
@@ -141,7 +152,7 @@ describe("Price Calculator", () => {
     expect(res.body).toMatchObject({ contingencyPercent: "15", marginPercent: "57", saved: true });
   });
 
-  it.each(["sales", "engineering", "production", "admin"])("blocks %s from changing ETO pricing", async (r) => {
+  it.each(["sales", "engineering", "production", "eng-prod", "admin", "none"])("blocks %s from changing ETO pricing", async (r) => {
     role = r;
     const res = await request(app).put("/eto-requests/42/price-calculator")
       .send({ contingencyPercent: "15", marginPercent: "60" });

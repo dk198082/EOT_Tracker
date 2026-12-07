@@ -1,428 +1,249 @@
-import { useState } from "react";
-import { etoLabel } from "@/lib/eto-label";
-import { useLocation } from "wouter";
-import { useGetMe, useListEtoRequests, useListUsers } from "@workspace/api-client-react";
-import { StagePill } from "@/components/StagePill";
-import { SplitFamilyBadge } from "@/components/SplitFamilyBadge";
+import { useEffect, useState } from "react";
+import { Link, useLocation } from "wouter";
+import { useGetMe, useListEtoRequests, useListUsers, getListEtoRequestsQueryKey, type ListEtoRequestsParams } from "@workspace/api-client-react";
+import { EtoColumnHeader } from "@/components/EtoColumnHeader";
+import { EtoGridCell } from "@/components/EtoGridCell";
+import { EtoGridColumnPicker } from "@/components/EtoGridColumnPicker";
+import { ETO_GRID_COLUMNS, defaultGridPreferences, type GridColumn, type GridColumnId, type GridPreferences } from "@/lib/eto-grid-columns";
+import { useEtoGridPreferences } from "@/hooks/use-eto-grid-preferences";
 import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
-import { ClipboardList, Plus, Search, AlertCircle, GitBranch, X } from "lucide-react";
-import { format } from "date-fns";
+import { ClipboardList, Plus, X } from "lucide-react";
 
 const PAGE_SIZE = 50;
-
 const STAGES = [
-  { value: "", label: "All Stages" },
-  { value: "draft", label: "Draft" },
-  { value: "art-review", label: "ART Review" },
-  { value: "engineering-review", label: "Engineering Review" },
-  { value: "production-review", label: "Production Review" },
-  { value: "art-final-review", label: "ART Final Review" },
-  { value: "quoted", label: "Quoted" },
-  { value: "won", label: "Won" },
-  { value: "declined", label: "Declined" },
-  { value: "lost", label: "Lost" },
-  { value: "abandoned", label: "Abandoned" },
+  ["", "All stages"], ["draft", "Draft"], ["art-review", "ART Review"],
+  ["engineering-review", "Engineering Review"], ["production-review", "Production Review"],
+  ["art-final-review", "ART Final Review"], ["quoted", "Quoted"], ["won", "Won"],
+  ["declined", "Declined"], ["lost", "Lost"], ["abandoned", "Abandoned"],
 ];
+const AUTHORS = [
+  ["submittedByName", "Sales", "submittedById"],
+  ["artReviewEnteredByName", "ART Review", "artReviewEnteredById"],
+  ["engineeringEnteredByName", "Engineering", "engineeringEnteredById"],
+  ["productionEnteredByName", "Production", "productionEnteredById"],
+  ["artFinalEnteredByName", "ART Final", "artFinalEnteredById"],
+] as const;
+const selectClass = "h-9 w-full rounded-md border border-slate-300 bg-white px-2 text-sm text-slate-900";
+const PERSONAL_VIEWS = [
+  ["assigned", "Currently assigned to me"],
+  ["engineering", "My Engineering involvement"],
+  ["production", "My Production involvement"],
+  ["submitted", "Submitted by me"],
+  ["art", "My ART review activity"],
+] as const;
+type PersonalView = NonNullable<ListEtoRequestsParams["personalView"]>;
 
-// User roles: sales | art | engineering | production | eng-prod | admin | superuser
-const ROLE_LABELS: Record<string, string> = {
-  sales: "Sales",
-  art: "ART",
-  engineering: "Engineering",
-  production: "Production",
-  "eng-prod": "Eng/Prod",
-  admin: "Admin",
-  superuser: "SuperUser",
-};
-
-function formatRole(role: string): string {
-  return ROLE_LABELS[role] ?? role;
+function personalViewFromUrl(): PersonalView | "" {
+  const value = new URLSearchParams(window.location.search).get("view");
+  return PERSONAL_VIEWS.find(([key]) => key === value)?.[0] ?? "";
 }
 
 export default function EtoList() {
-  const [, navigate] = useLocation();
+  const [location, navigate] = useLocation();
   const { data: me } = useGetMe();
+  const { preferences, update: updatePreferences, saveError } = useEtoGridPreferences(me?.id);
   const { data: users = [], isLoading: usersLoading, isError: usersError, refetch: refetchUsers } = useListUsers();
-  const [search, setSearch] = useState("");
-  const [stageFilter, setStageFilter] = useState("");
-  const [assigneeFilter, setAssigneeFilter] = useState("");
-  const [archiveFilter, setArchiveFilter] = useState<"active" | "archived" | "all">("active");
-  // Pre-apply the overdue filter when linked with ?overdue=true (e.g. from the dashboard)
-  const [overdueOnly, setOverdueOnly] = useState(
-    () => new URLSearchParams(window.location.search).get("overdue") === "true",
-  );
-  const [splitOnly, setSplitOnly] = useState(
-    () => new URLSearchParams(window.location.search).get("splitOnly") === "true",
-  );
+  const sortedUsers = [...users].sort((a, b) => a.name.localeCompare(b.name));
+  const userLabel = (user: typeof users[number]) =>
+    users.some(other => other.id !== user.id && other.name === user.name)
+      ? `${user.name} (${user.email})` : user.name;
+  const [filters, setFilters] = useState<Record<string, string>>({});
+  const [personalView, setPersonalView] = useState<PersonalView | "">(personalViewFromUrl);
+  useEffect(() => {
+    const syncReport = () => { setPersonalView(personalViewFromUrl()); setPage(1); };
+    syncReport();
+    window.addEventListener("popstate", syncReport);
+    return () => window.removeEventListener("popstate", syncReport);
+  }, [location]);
+  const [debouncedFilters, setDebouncedFilters] = useState("{}");
+  const [stage, setStage] = useState("");
+  const [assignee, setAssignee] = useState("");
+  const [archive, setArchive] = useState<"active" | "archived" | "all">("active");
+  const [overdue, setOverdue] = useState(() => new URLSearchParams(window.location.search).get("overdue") === "true");
+  const [splitOnly, setSplitOnly] = useState(() => new URLSearchParams(window.location.search).get("splitOnly") === "true");
   const [splitFamilyId, setSplitFamilyId] = useState<number | null>(() => {
     const value = Number(new URLSearchParams(window.location.search).get("splitFamilyId"));
     return Number.isInteger(value) && value > 0 ? value : null;
   });
-  // Debounce search to avoid an API call per keystroke
-  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [page, setPage] = useState(1);
+  const visibleColumns = preferences.order.filter(id => !preferences.hidden.includes(id))
+    .map(id => ETO_GRID_COLUMNS.find(column => column.id === id)!);
+  const widthOf = (column: GridColumn) => preferences.widths[column.id] ?? column.width;
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFilters(JSON.stringify(Object.fromEntries(Object.entries(filters).filter(([, value]) => value.trim()))));
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [filters]);
 
-  // Update debounced value 400ms after last keystroke
-  const handleSearchChange = (value: string) => {
-    setSearch(value);
-    setPage(1);
-    clearTimeout((handleSearchChange as { _t?: ReturnType<typeof setTimeout> })._t);
-    (handleSearchChange as { _t?: ReturnType<typeof setTimeout> })._t = setTimeout(
-      () => setDebouncedSearch(value),
-      400,
-    );
+  const params: NonNullable<Parameters<typeof useListEtoRequests>[0]> = {
+    page, limit: PAGE_SIZE, archive, columnFilters: debouncedFilters,
+    ...(preferences.sort ? { sortBy: preferences.sort.column, sortDirection: preferences.sort.direction } : {}),
+    ...(personalView ? { personalView } : {}),
+    ...(stage ? { stage } : {}),
+    ...(assignee ? { assigneeId: Number(assignee) } : {}),
+    ...(overdue ? { overdue: true } : {}),
+    ...(splitOnly ? { splitOnly: true } : {}),
+    ...(splitFamilyId ? { splitFamilyId } : {}),
   };
+  const { data, isLoading, isError, refetch } = useListEtoRequests(params, {
+    query: { queryKey: getListEtoRequestsQueryKey(params), staleTime: 0, refetchOnMount: "always", refetchOnWindowFocus: true, refetchInterval: 30_000 },
+  });
 
-  const params: Parameters<typeof useListEtoRequests>[0] = {};
-  params.page = page;
-  params.limit = PAGE_SIZE;
-  params.archive = archiveFilter;
-  if (stageFilter) params.stage = stageFilter;
-  if (assigneeFilter) params.assigneeId = Number(assigneeFilter);
-  if (debouncedSearch.trim()) params.search = debouncedSearch.trim();
-  if (overdueOnly) params.overdue = true;
-  if (splitOnly) params.splitOnly = true;
-  if (splitFamilyId) params.splitFamilyId = splitFamilyId;
-
-  const { data, isLoading } = useListEtoRequests(
-    Object.keys(params).length ? params : undefined
-  );
-
-  const filtered = data?.items ?? [];
-  const splitFamilyNumber = filtered.find((eto) => eto.splitFamilyNumber)?.splitFamilyNumber;
-
-  const updateSplitFamilyFilter = (familyId: number | null) => {
-    setSplitFamilyId(familyId);
-    setSplitOnly(false);
-    setSearch("");
-    setDebouncedSearch("");
-    setStageFilter("");
-    setAssigneeFilter("");
-    setOverdueOnly(false);
-    setPage(1);
-
+  const filter = (key: string) => ({
+    value: filters[key] ?? "",
+    onChange: (value: string) => setFilters(current => ({ ...current, [key]: value })),
+  });
+  const clearFilters = () => {
+    setFilters({}); setDebouncedFilters("{}"); setStage(""); setAssignee("");
+    setArchive("active"); setOverdue(false); setSplitOnly(false); setSplitFamilyId(null); setPage(1);
+    setPersonalView("");
     const url = new URL(window.location.href);
-    if (familyId) {
-      url.searchParams.set("splitFamilyId", String(familyId));
-      url.searchParams.delete("splitOnly");
-      url.searchParams.delete("overdue");
-    } else {
-      url.searchParams.delete("splitFamilyId");
-    }
+    ["overdue", "splitOnly", "splitFamilyId", "view"].forEach(key => url.searchParams.delete(key));
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   };
-
+  const items = data?.items ?? [];
+  const hasFilters = !!(Object.values(filters).some(Boolean) || personalView || stage || assignee || overdue || archive !== "active" || splitOnly || splitFamilyId);
+  function changeLayout(next: GridPreferences) {
+    const newlyHidden = next.hidden.filter(id => !preferences.hidden.includes(id));
+    const keys = ETO_GRID_COLUMNS.filter(column => newlyHidden.includes(column.id) && !!filters[column.filter]).map(column => column.filter);
+    if (keys.length) setFilters(current => Object.fromEntries(Object.entries(current).filter(([key]) => !keys.includes(key as typeof keys[number]))));
+    if (newlyHidden.includes("stage")) {
+      setStage(""); setOverdue(false); setPage(1);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("overdue");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    }
+    if (newlyHidden.includes("assigneeName")) { setAssignee(""); setPage(1); }
+    updatePreferences(next);
+  }
+  function toggleColumn(id: GridColumnId) {
+    const hidden = preferences.hidden.includes(id) ? preferences.hidden.filter(key => key !== id) : [...preferences.hidden, id];
+    if (hidden.length < ETO_GRID_COLUMNS.length) changeLayout({ ...preferences, hidden });
+  }
+  function sortColumn(id: GridColumnId) {
+    const current = preferences.sort;
+    updatePreferences({ ...preferences, sort: current?.column !== id ? { column: id, direction: "asc" } :
+      current.direction === "asc" ? { column: id, direction: "desc" } : undefined });
+    setPage(1);
+  }
+  function columnHeader(column: GridColumn) {
+    const props = {
+      title: column.label, width: widthOf(column),
+      sortDirection: preferences.sort?.column === column.id ? preferences.sort.direction : undefined,
+      onSort: () => sortColumn(column.id),
+      onResize: (width: number) => updatePreferences({ ...preferences, widths: { ...preferences.widths, [column.id]: width } }),
+      onResetWidth: () => updatePreferences({ ...preferences, widths: { ...preferences.widths, [column.id]: column.width } }),
+    };
+    if (column.id === "stage") return <EtoColumnHeader key={column.id} {...props} active={!!stage || overdue}>
+      <select aria-label="Filter Stage value" className={selectClass} value={stage} onChange={event => { setStage(event.target.value); setPage(1); }}>
+        {STAGES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={overdue} onChange={event => { setOverdue(event.target.checked); setPage(1); }} />Overdue only</label>
+    </EtoColumnHeader>;
+    if (column.id === "assigneeName") return <EtoColumnHeader key={column.id} {...props} active={!!assignee}>
+      <select aria-label="Filter Assignee value" className={selectClass} disabled={usersLoading || usersError} value={assignee} onChange={event => { setAssignee(event.target.value); setPage(1); }}>
+        <option value="">{usersLoading ? "Loading assignees…" : usersError ? "Assignees unavailable" : "All assignees"}</option>
+        <option value="-1">Unassigned</option>
+        {sortedUsers.map(user => <option key={user.id} value={user.id}>{userLabel(user)}</option>)}
+      </select>
+      {usersError && <Button variant="outline" size="sm" onClick={() => refetchUsers()}>Retry assignees</Button>}
+    </EtoColumnHeader>;
+    const author = AUTHORS.find(([key]) => key === column.id);
+    if (author) return <EtoColumnHeader key={column.id} {...props} active={!!filters[author[2]]}>
+      <select aria-label={`Filter ${column.label} value`} className={selectClass} disabled={usersLoading || usersError}
+        value={filters[author[2]] ?? ""} onChange={event => filter(author[2]).onChange(event.target.value)}>
+        <option value="">{usersLoading ? "Loading users…" : usersError ? "Users unavailable" : "All users"}</option>
+        {sortedUsers.map(user => <option key={user.id} value={String(user.id)}>{userLabel(user)}</option>)}
+      </select>
+      {usersError && <Button variant="outline" size="sm" onClick={() => refetchUsers()}>Retry users</Button>}
+      <p className="text-xs text-slate-500">{column.id === "submittedByName" ? "Request submitted by" : column.id === "artReviewEnteredByName" ? "Employee who completed ART Review" : "Employee who last saved the output"}</p>
+    </EtoColumnHeader>;
+    return <EtoColumnHeader key={column.id} {...props} {...filter(column.filter)} type={"date" in column ? "date" : "text"}>
+      {"date" in column && <p className="text-xs text-slate-500">{column.id === "dueDate" ? "Filter by due date." : "Filter by recorded date (UTC)."}</p>}
+    </EtoColumnHeader>;
+  }
   return (
-    <div className="p-6 space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
+    <div className="space-y-6 p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">ETO Requests</h1>
-          <p className="text-slate-500 text-sm mt-1">
-            {data
-              ? splitFamilyId
-                ? `${data.total} requests in this split family`
-                : `${data.total} total requests`
-              : ""}
-          </p>
+          <p className="mt-1 text-sm text-slate-500">{data ? `${data.total} requests` : ""} · Click column names to sort; use filter icons to filter</p>
         </div>
         {(me?.role === "sales" || me?.role === "superuser") && (
-          <Button
-            onClick={() => navigate("/eto-requests/new")}
-            className="bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
-          >
-            <Plus className="h-4 w-4 mr-2" />
-            New Request
+          <Button onClick={() => navigate("/eto-requests/new")} className="bg-[#1E3A5F] text-white hover:bg-[#162d4a]">
+            <Plus className="mr-2 h-4 w-4" />New Request
           </Button>
         )}
       </div>
-
-      {/* Filters */}
-      <div className="flex gap-3 flex-wrap items-center">
-        <div className="relative flex-1 min-w-[200px] max-w-sm">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
-          <Input
-            placeholder="Search all ETO content..."
-            value={search}
-            onChange={(e) => handleSearchChange(e.target.value)}
-            className="pl-9"
-          />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          <EtoGridColumnPicker preferences={preferences} onChange={changeLayout} onToggle={toggleColumn}
+            onReset={() => { changeLayout(defaultGridPreferences()); setPage(1); }} />
+          <label className="flex items-center gap-2 text-sm text-slate-600">Archive visibility
+            <select aria-label="Archive visibility" className={`${selectClass} w-auto`} value={archive} onChange={event => { setArchive(event.target.value as typeof archive); setPage(1); }}>
+              <option value="active">Active ETOs</option><option value="archived">Archived workspace ETOs</option><option value="all">Active and archived ETOs</option>
+            </select>
+          </label>
+          {hasFilters && <Button variant="outline" size="sm" onClick={clearFilters}>Clear all filters</Button>}
         </div>
-        <Select
-          value={stageFilter}
-          onValueChange={(value) => {
-            setStageFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="w-[200px]">
-            <SelectValue placeholder="All Stages" />
-          </SelectTrigger>
-          <SelectContent>
-            {STAGES.map((s) => (
-              <SelectItem key={s.value || "__all__"} value={s.value}>
-                {s.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <select
-          aria-label="Filter by assignee"
-          value={assigneeFilter}
-          disabled={usersLoading || usersError}
-          onChange={(event) => {
-            setAssigneeFilter(event.target.value);
-            setPage(1);
-          }}
-          className="h-9 w-[240px] max-w-full rounded-md border border-slate-300 bg-white px-3 py-1 text-sm text-slate-900 shadow-sm focus:outline-none focus:ring-2 focus:ring-blue-700 disabled:opacity-50"
-        >
-          <option value="">{usersLoading ? "Loading assignees…" : usersError ? "Assignees unavailable" : "All Assignees"}</option>
-          {[...users].sort((a, b) => a.name.localeCompare(b.name)).map((user) => (
-            <option key={user.id} value={String(user.id)}>
-              {user.name} ({formatRole(user.role)})
-            </option>
-          ))}
-        </select>
-        {usersError && (
-          <Button type="button" variant="outline" onClick={() => refetchUsers()}>
-            Retry assignees
-          </Button>
-        )}
-        {/* Overdue filter: visible to all authenticated users since the ETO list
-            itself is accessible to every role. ART admins are the primary
-            audience, but the badge and filter are non-sensitive and useful
-            to engineers and production reviewers tracking their own items. */}
-        <Select value={archiveFilter} onValueChange={(value) => {
-          setArchiveFilter(value as "active" | "archived" | "all"); setPage(1);
-        }}>
-          <SelectTrigger className="w-[210px]" aria-label="Archive visibility">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active">Active ETOs</SelectItem>
-            <SelectItem value="archived">Archived workspace ETOs</SelectItem>
-            <SelectItem value="all">Active and archived ETOs</SelectItem>
-          </SelectContent>
-        </Select>
-        {archiveFilter !== "active" && <p className="text-sm text-slate-500">Workspace archives retain their original numbers and are read-only.</p>}
-        <Button
-          variant={overdueOnly ? "default" : "outline"}
-          size="sm"
-          onClick={() => {
-            setOverdueOnly((value) => !value);
-            setPage(1);
-          }}
-          className={overdueOnly ? "bg-red-600 hover:bg-red-700 text-white border-red-600" : "border-slate-300 text-slate-600"}
-        >
-          <AlertCircle className="h-4 w-4 mr-1.5" />
-          Overdue only
-        </Button>
-        <Button
-          variant={splitOnly ? "default" : "outline"}
-          size="sm"
-          onClick={() => {
-            const nextValue = !splitOnly;
-            setSplitOnly(nextValue);
-            setSplitFamilyId(null);
-            setPage(1);
-
-            const url = new URL(window.location.href);
-            url.searchParams.delete("splitFamilyId");
-            if (nextValue) {
-              url.searchParams.set("splitOnly", "true");
-            } else {
-              url.searchParams.delete("splitOnly");
-            }
-            window.history.replaceState(null, "", `${url.pathname}${url.search}`);
-          }}
-          className={splitOnly ? "bg-blue-700 hover:bg-blue-800 text-white border-blue-700" : "border-slate-300 text-slate-600"}
-        >
-          <GitBranch className="h-4 w-4 mr-1.5" />
-          Split families only
-        </Button>
+        {preferences.sort && <Button variant="ghost" size="sm" onClick={() => { updatePreferences({ ...preferences, sort: undefined }); setPage(1); }}>
+          Sorted by {ETO_GRID_COLUMNS.find(column => column.id === preferences.sort?.column)?.label} ({preferences.sort.direction}) <X className="ml-2 h-3.5 w-3.5" />
+        </Button>}
       </div>
-
-      {splitFamilyId && (
-        <div className="flex items-center justify-between gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3">
-          <div className="flex items-center gap-2 text-sm text-blue-800">
-            <GitBranch className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>
-              Showing the complete split family
-              {splitFamilyNumber ? ` for ${splitFamilyNumber}` : ""}.
-            </span>
-          </div>
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => updateSplitFamilyFilter(null)}
-            className="text-blue-800 hover:bg-blue-100 hover:text-blue-900"
-          >
-            <X className="h-4 w-4 mr-1.5" />
-            Clear family
-          </Button>
+      {saveError && <p role="status" className="text-sm text-amber-700">This browser blocked saving your grid layout. Changes work now but may not remain after you leave.</p>}
+      {personalView && <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">
+        <div>
+          <p className="font-semibold">{PERSONAL_VIEWS.find(([key]) => key === personalView)?.[1]}</p>
+          <p className="mt-1 text-xs">Personal report for {me?.name ?? "the signed-in user"}. {personalView === "engineering" || personalView === "production"
+            ? "Includes recorded departmental assignments and review/output activity across all stages, including previous contributors."
+            : personalView === "assigned" ? "Current assignments only; terminal requests are excluded." : "Based on recorded submission or ART review activity."} Column filters apply within this report.</p>
         </div>
-      )}
-
-      {/* Table */}
+        <Button size="sm" variant="outline" onClick={clearFilters}>Show all requests</Button>
+      </div>}
+      {(splitFamilyId || splitOnly) && <div className="flex items-center justify-between gap-3 rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
+        {splitFamilyId ? personalView ? "Showing matching requests from this split family within your personal report." : "Showing the complete linked split family. Clear this view to filter individual requests." : "Showing requests in split families."}
+        <Button size="sm" variant="ghost" onClick={clearFilters}><X className="mr-1 h-4 w-4" />Clear view</Button>
+      </div>}
       <Card>
         <CardContent className="p-0">
-          {isLoading ? (
-            <div className="p-4 space-y-3">
-              {[...Array(5)].map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full rounded" />
-              ))}
-            </div>
-          ) : filtered.length === 0 ? (
-            <div className="py-16 text-center text-slate-400">
-              <ClipboardList className="h-10 w-10 mx-auto mb-3 opacity-40" />
-              <p className="font-medium">No ETO requests found</p>
-              {search || stageFilter || overdueOnly || splitOnly || splitFamilyId ? (
-                <p className="text-sm mt-1">Try adjusting your filters.</p>
-              ) : (
-                <p className="text-sm mt-1">Create your first request to get started.</p>
-              )}
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b border-slate-100 bg-slate-50">
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">ETO #</th>
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">Split family</th>
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">Customer</th>
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">Quote #</th>
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">Test Type</th>
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">Stage</th>
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">Assignee</th>
-                    <th className="text-left px-4 py-3 font-medium text-slate-600">Created</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filtered.map((eto) => (
-                    <tr
-                      key={eto.id}
-                      className={`border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors cursor-pointer ${
-                        eto.splitFamilyPosition === 0 ? "bg-blue-50/40" : ""
-                      }`}
-                      onClick={() => navigate(`/eto-requests/${eto.id}${eto.recordKey ? `?recordKey=${encodeURIComponent(eto.recordKey)}` : ""}`)}
-                    >
-                      <td className="px-4 py-3 font-medium text-[#1E3A5F]">
-                        <div className="flex items-center gap-2">
-                          {etoLabel(eto)}
-                          {eto.source && <Badge variant="outline">{eto.archived ? "Archived" : "Active"} · {eto.source}</Badge>}
-                          {eto.overdue && (
-                            <Badge className="bg-red-100 text-red-700 border-red-200 text-xs px-1.5 py-0 font-medium">
-                              Overdue
-                            </Badge>
-                          )}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {eto.splitFamilyId ? (
-                          <div className="flex items-center gap-2">
-                            <SplitFamilyBadge
-                              familyNumber={eto.splitFamilyNumber}
-                              position={eto.splitFamilyPosition}
-                            />
-                            {splitFamilyId !== eto.splitFamilyId && (
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 px-2 text-xs text-blue-700 hover:bg-blue-50"
-                                onClick={(event) => {
-                                  event.stopPropagation();
-                                  updateSplitFamilyFilter(eto.splitFamilyId);
-                                }}
-                              >
-                                View family
-                              </Button>
-                            )}
-                          </div>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">{eto.customerName}</td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {eto.quoteNumber}
-                        {eto.quoteRevision ? ` Rev ${eto.quoteRevision}` : ""}
-                      </td>
-                      <td className="px-4 py-3 text-slate-600 capitalize">{eto.testType}</td>
-                      <td className="px-4 py-3">
-                        <StagePill stage={eto.stage} />
-                      </td>
-                      <td className="px-4 py-3 text-slate-600">
-                        {eto.assigneeName ? (
-                          <span>
-                            {eto.assigneeName}
-                            {eto.overdue && eto.assigneeRole && (
-                              <span className="text-slate-400">
-                                {" · "}
-                                <span className="capitalize">{formatRole(eto.assigneeRole)}</span>
-                              </span>
-                            )}
-                          </span>
-                        ) : eto.overdue ? (
-                          <Badge
-                            variant="outline"
-                            className="border-amber-300 bg-amber-50 text-amber-700 text-xs px-1.5 py-0 font-medium"
-                          >
-                            Unassigned
-                          </Badge>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-slate-500">
-                        {format(new Date(eto.createdAt), "MMM d, yyyy")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <div className="overflow-x-auto">
+            <table className="table-fixed text-sm" style={{ minWidth: "100%", width: visibleColumns.reduce((total, column) => total + widthOf(column), 0) }}>
+              <colgroup>{visibleColumns.map(column => <col key={column.id} style={{ width: widthOf(column) }} />)}</colgroup>
+              <thead><tr className="border-b border-slate-200 bg-slate-50">
+                {visibleColumns.map(columnHeader)}
+              </tr></thead>
+              <tbody>
+                {isLoading ? <tr><td colSpan={visibleColumns.length} className="p-4"><Skeleton className="h-24 w-full" /></td></tr>
+                  : isError ? <tr><td colSpan={visibleColumns.length} className="p-8 text-center text-red-700">Requests could not be loaded. <Button variant="outline" size="sm" onClick={() => refetch()}>Retry</Button></td></tr>
+                  : items.length === 0 ? <tr><td colSpan={visibleColumns.length} className="p-12 text-center text-slate-500">
+                    <ClipboardList className="mx-auto mb-3 h-8 w-8" />No ETO requests found.
+                    {hasFilters && <div className="mt-3"><Button variant="outline" onClick={clearFilters}>Clear all filters</Button></div>}
+                  </td></tr>
+                  : items.map(eto => <tr key={eto.id} className="cursor-pointer border-b border-slate-100 hover:bg-slate-50"
+                    onClick={() => navigate(`/eto-requests/${eto.id}${eto.recordKey ? `?recordKey=${encodeURIComponent(eto.recordKey)}` : ""}`)}>
+                    {visibleColumns.map((column, index) => <td key={column.id} className="overflow-hidden px-4 py-3 text-slate-600">
+                      {index === 0 ? <Link className="block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                        onClick={event => event.stopPropagation()} href={`/eto-requests/${eto.id}${eto.recordKey ? `?recordKey=${encodeURIComponent(eto.recordKey)}` : ""}`}>
+                        <EtoGridCell eto={eto} column={column.id} />
+                      </Link> : <EtoGridCell eto={eto} column={column.id} />}
+                    </td>)}
+                  </tr>)}
+              </tbody>
+            </table>
+          </div>
         </CardContent>
       </Card>
-
-      {data && data.totalGroups > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-sm text-slate-600">
-          <span>
-            Page {page} of {Math.ceil(data.totalGroups / PAGE_SIZE)}
-            {" · "}
-            {data.totalGroups} request groups, {data.total} total requests
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1}
-              onClick={() => setPage((value) => Math.max(1, value - 1))}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page * PAGE_SIZE >= data.totalGroups}
-              onClick={() => setPage((value) => value + 1)}
-            >
-              Next
-            </Button>
-          </div>
+      {data && data.totalGroups > PAGE_SIZE && <div className="flex items-center justify-between text-sm text-slate-600">
+        <span>Page {page} of {Math.ceil(data.totalGroups / PAGE_SIZE)} · {data.total} requests</span>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Previous</Button>
+          <Button variant="outline" size="sm" disabled={page * PAGE_SIZE >= data.totalGroups} onClick={() => setPage(value => value + 1)}>Next</Button>
         </div>
-      )}
+      </div>}
     </div>
   );
 }

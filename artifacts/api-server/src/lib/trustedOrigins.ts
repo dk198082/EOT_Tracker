@@ -16,13 +16,12 @@ export function getTrustedOrigins(
     origins.add(domain.startsWith("http") ? new URL(domain).origin : `https://${domain}`);
   }
 
-  // AZURE: only needed if the frontend is deployed on a separate origin from
-  // this API (not the default single-container deployment described in
-  // AZURE_DEPLOYMENT.md, where same-origin requests never hit CORS at all).
-  for (const rawOrigin of (env.CORS_ORIGIN ?? "").split(",")) {
-    const origin = rawOrigin.trim();
-    if (!origin) continue;
-    origins.add(new URL(origin).origin);
+  // AZURE: neither REPLIT_DEV_DOMAIN nor REPLIT_DOMAINS is set when running on
+  // Azure, so without this the credentialed CORS allowlist above would be
+  // empty in production there. APP_PUBLIC_ORIGIN is this app's own public
+  // HTTPS origin in the Azure deployment (e.g. https://eto-tracker.azurewebsites.net).
+  if (env.APP_PUBLIC_ORIGIN) {
+    origins.add(new URL(env.APP_PUBLIC_ORIGIN).origin);
   }
 
   return origins;

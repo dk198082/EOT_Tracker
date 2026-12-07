@@ -41,6 +41,9 @@ import { ObjectUploader } from "@workspace/object-storage-web";
 import { toast } from "sonner";
 import { workflowErrorMessage } from "@/lib/workflow-error";
 import { PriceCalculator } from "@/components/PriceCalculator";
+import { ArtReviewOutput } from "@/components/ArtReviewOutput";
+import { OutputAttribution } from "@/components/OutputAttribution";
+import { DetailField } from "@/components/DetailField";
 import { etoLabel } from "@/lib/eto-label";
 import { calculateReviewStepDates, type ReviewStepSchedule } from "@/lib/review-step-dates";
 import { isCalculatorCurrency, type SalesPriceSuggestion } from "@/lib/price-calculation";
@@ -50,12 +53,13 @@ import { AssignedProductionNote } from "@/components/AssignedProductionNote";
 import { ReassignReview } from "@/components/ReassignReview";
 import { EmailAuditTrail } from "@/components/EmailAuditTrail";
 import { RiskScoreFields, type SelectedRiskScore } from "@/components/RiskScoreFields";
-import { ReviewScheduleFields, validReviewDurations, formatCalendarDate } from "@/components/ReviewScheduleFields";
+import { ReviewScheduleFields, validReviewDurations } from "@/components/ReviewScheduleFields";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/MoneyInput";
 import { formatMoney, formatHistoryMoney, moneyInputValue, isWholeMoney, isWholeBudget } from "@/lib/money";
+import { detailValue } from "@/lib/detail-value";
 import { Textarea } from "@/components/ui/textarea";
 import { HelpLabel as Label, FieldHelp } from "@/components/FieldHelp";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -327,7 +331,6 @@ export default function EtoDetail({ id }: EtoDetailProps) {
         <div className="lg:col-span-2 space-y-6">
           {/* Request Details */}
           <EditableRequestDetails
-            reviewStepDates={reviewStepDates}
             key={`${id}:${userRole}`}
             eto={eto}
             etoId={id}
@@ -338,13 +341,29 @@ export default function EtoDetail({ id }: EtoDetailProps) {
             }}
           />
 
+          <ArtReviewOutput
+            key={`art:${id}:${userRole}`}
+            eto={eto}
+            reviewStepDates={reviewStepDates}
+            canEdit={!eto.archived && (userRole === "art" || userRole === "superuser")}
+            onSaved={() => {
+              qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
+              qc.invalidateQueries({ queryKey: getListEtoRequestsQueryKey() });
+              qc.invalidateQueries({ queryKey: getListDetailChangesQueryKey(id) });
+            }}
+          />
+
           {/* Engineering Output */}
           {showEngOutput && engOutput && (
             <EditableEngineeringOutput
               output={engOutput}
+              enteredByName={eto.engineeringEnteredByName}
+              enteredAt={eto.engineeringEnteredAt}
               etoId={id}
               canEdit={!eto.archived && (userRole === "engineering" || userRole === "eng-prod" || userRole === "art" || userRole === "superuser")}
               onSaved={() => {
+                qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
+                qc.invalidateQueries({ queryKey: ["/api/eto-requests"] });
                 qc.invalidateQueries({ queryKey: getGetEngineeringOutputQueryKey(id) });
                 qc.invalidateQueries({ queryKey: getListDetailChangesQueryKey(id) });
               }}
@@ -355,9 +374,13 @@ export default function EtoDetail({ id }: EtoDetailProps) {
           {showProdOutput && prodOutput && (
             <EditableProductionOutput
               output={prodOutput}
+              enteredByName={eto.productionEnteredByName}
+              enteredAt={eto.productionEnteredAt}
               etoId={id}
               canEdit={!eto.archived && (userRole === "production" || userRole === "eng-prod" || userRole === "art" || userRole === "superuser")}
               onSaved={() => {
+                qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
+                qc.invalidateQueries({ queryKey: ["/api/eto-requests"] });
                 qc.invalidateQueries({ queryKey: getGetProductionOutputQueryKey(id) });
                 qc.invalidateQueries({ queryKey: getListDetailChangesQueryKey(id) });
               }}
@@ -368,9 +391,13 @@ export default function EtoDetail({ id }: EtoDetailProps) {
           {showArtFinalOutput && artFinalOutput && (
             <EditableArtFinalOutput
               output={artFinalOutput}
+              enteredByName={eto.artFinalEnteredByName}
+              enteredAt={eto.artFinalEnteredAt}
               etoId={id}
               canEdit={!eto.archived && (userRole === "art" || userRole === "superuser")}
               onSaved={() => {
+                qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
+                qc.invalidateQueries({ queryKey: ["/api/eto-requests"] });
                 qc.invalidateQueries({ queryKey: getGetArtFinalOutputQueryKey(id) });
                 qc.invalidateQueries({ queryKey: getListDetailChangesQueryKey(id) });
               }}
@@ -489,7 +516,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
             </CardContent>
           </Card>
 
-          {(eto.archived || eto.stage === "art-final-review") && (
+          {(userRole === "art" || userRole === "superuser") && (eto.archived || eto.stage === "art-final-review") && (
             <PriceCalculator
               key={id}
               etoId={id}
@@ -705,7 +732,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
                           <div className="space-y-1">
                             {(dc.changes as Array<{ field: string; oldValue: string | null; newValue: string | null }>).map((chg, i) => (
                               <div key={i} className="text-xs text-slate-600">
-                                <span className="font-medium">{chg.field}:</span>{" "}
+                                <span className="font-medium">{chg.field === "Machine Type" ? "System Type" : chg.field}:</span>{" "}
                                 <span className="text-red-500 line-through">{formatHistoryMoney(chg.oldValue, chg.field, dc, detailChanges ?? [], auditCurrencies, true)}</span>
                                 {" → "}
                                 <span className="text-green-700">{formatHistoryMoney(chg.newValue, chg.field, dc, detailChanges ?? [], auditCurrencies, false)}</span>
@@ -1973,21 +2000,17 @@ function formatMeasurement(value: string, unit: string): string {
 
 function EditableRequestDetails({
   eto,
-  reviewStepDates,
   etoId,
   canEdit,
   onSaved,
 }: {
   eto: EtoRequest & { submittedByName?: string; assigneeName?: string | null; stickyEngineerName?: string | null; declineReason?: string | null };
   etoId: number;
-  reviewStepDates: ReviewStepSchedule;
   canEdit: boolean;
   onSaved: () => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const { data: engineers } = useListUsers({ role: "engineering" });
   const buildForm = () => ({
-    assigneeId: eto.assigneeId === null ? "" : String(eto.assigneeId),
     customerName: eto.customerName ?? "",
     quoteNumber: eto.quoteNumber ?? "",
     distributor: eto.distributor ?? "",
@@ -2020,9 +2043,6 @@ function EditableRequestDetails({
     }
     update(
       { id: etoId, data: {
-        ...(eto.stage === "engineering-review"
-          ? { assigneeId: form.assigneeId ? Number(form.assigneeId) : null }
-          : {}),
         customerName: form.customerName,
         quoteNumber: form.quoteNumber,
         distributor: form.distributor || null,
@@ -2066,7 +2086,10 @@ function EditableRequestDetails({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold text-slate-800">Request Details</CardTitle>
+          <div>
+            <CardTitle className="text-base font-semibold text-slate-800">Request Details</CardTitle>
+            <OutputAttribution label="Sales entered by" name={eto.submittedByName} enteredAt={eto.createdAt} />
+          </div>
           {canEdit && !editing && (
             <Button variant="ghost" size="sm" onClick={startEdit} className="h-7 px-2 text-slate-500 hover:text-slate-700">
               <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -2087,88 +2110,39 @@ function EditableRequestDetails({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <DetailField label="Customer" value={eto.customerName} />
             <DetailField label="Quote Number" value={eto.quoteNumber} />
-            {eto.distributor && <DetailField label="Distributor" value={eto.distributor} />}
-            {eto.requestType && <DetailField label="Request Type" value={eto.requestType} />}
-            {eto.machineType && <DetailField label="Machine Type" value={eto.machineType} />}
-            {eto.expectedForceRange && (
+            <DetailField label="Distributor" value={eto.distributor} />
+            <DetailField label="Request Type" value={eto.requestType} />
+            <DetailField label="System Type" value={eto.machineType} />
+            <DetailField label="Specimen Dimensions" value={eto.specimenDimensions} />
               <DetailField
                 label="Expected Force Range"
-                value={formatMeasurement(eto.expectedForceRange, eto.expectedForceUnit ?? "N")}
+                value={detailValue(eto.expectedForceRange, value => formatMeasurement(value, eto.expectedForceUnit ?? "N"))}
               />
-            )}
-            {eto.expectedDisplacement && (
               <DetailField
                 label="Expected Displacement"
-                value={formatMeasurement(eto.expectedDisplacement, eto.expectedDisplacementUnit ?? "mm")}
+                value={detailValue(eto.expectedDisplacement, value => formatMeasurement(value, eto.expectedDisplacementUnit ?? "mm"))}
               />
-            )}
-            <DetailField label="Materials to be Tested" value={eto.materials} />
-            <DetailField label="Specimen Dimensions" value={eto.specimenDimensions} />
-            {eto.resultsRequired && <DetailField label="Results Required" value={eto.resultsRequired} fullWidth />}
-            {eto.relevantStandards && <DetailField label="Relevant Standard" value={eto.relevantStandards} fullWidth />}
-            {eto.customDetails && <DetailField label="Custom Requests" value={eto.customDetails} fullWidth />}
-            {eto.budgetRange && <DetailField label="Customer Budget" value={formatMoney(eto.budgetRange, eto.budgetCurrency ?? "USD")} />}
-            {eto.acceptableLeadTime && <DetailField label="Customer Lead Time" value={eto.acceptableLeadTime} />}
-            {eto.similarParts && <DetailField label="Similar Parts / Machines" value={eto.similarParts} fullWidth />}
-            <DetailField label="Entity" value={eto.entity ?? "Not selected"} />
-            <DetailField label="Submitted By" value={eto.submittedByName ?? ""} />
+            <DetailField label="Materials to be Tested" value={eto.materials} fullWidth />
+            <DetailField label="Results Required" value={eto.resultsRequired} fullWidth />
+            <DetailField label="Relevant Standard" value={eto.relevantStandards} fullWidth />
+            <DetailField label="Custom Requests" value={eto.customDetails} fullWidth />
+            <DetailField label="Customer Budget" value={detailValue(eto.budgetRange, value => formatMoney(value, eto.budgetCurrency ?? "USD"))} />
+            <DetailField label="Customer Lead Time" value={eto.acceptableLeadTime} />
+            <DetailField label="Similar Parts / Machines" value={eto.similarParts} fullWidth />
+            <DetailField label="Sales / Submitted By" value={eto.submittedByName ?? ""} />
             <DetailField
               label="Submitted On"
               value={format(new Date(eto.createdAt), "EEEE, MMMM d, yyyy 'at' h:mm a")}
             />
-            {eto.assigneeName && <DetailField label="Assignee" value={eto.assigneeName} />}
-            <DetailField label="Due Date" value={eto.dueDate ? formatCalendarDate(eto.dueDate) : "Not set — calculated when ART accepts"} />
-            <DetailField label="Engineering Review Due Date" value={!reviewStepDates.includeEngineering
-              ? "Not included in the accepted schedule" : reviewStepDates.engineering
-                ? formatCalendarDate(reviewStepDates.engineering) : "Not set — calculated when ART accepts"} />
-            <DetailField label="Production Review Due Date" value={!reviewStepDates.includeProduction
-              ? "Not included in the accepted schedule" : reviewStepDates.production
-                ? formatCalendarDate(reviewStepDates.production) : "Not set — calculated when ART accepts"} />
-            <DetailField label="ART Final Review Due Date" value={reviewStepDates.artFinal
-              ? formatCalendarDate(reviewStepDates.artFinal) : "Not set — calculated when ART accepts"} />
-            {eto.stickyEngineerName && <DetailField label="Engineer" value={eto.stickyEngineerName} />}
-            {eto.declineReason && (
               <DetailField
-                label={eto.stage === "lost" || eto.stage === "closed" ? "Loss Reason" : "Decline Reason"}
-                value={eto.declineReason}
+                label="Loss Reason"
+                value={eto.stage === "lost" || eto.stage === "closed" ? eto.declineReason : null}
                 fullWidth
-                className="text-red-700 bg-red-50 p-2 rounded"
+                className={(eto.stage === "lost" || eto.stage === "closed") && eto.declineReason ? "text-red-700 bg-red-50 p-2 rounded" : ""}
               />
-            )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {eto.stage === "engineering-review" && (
-              <div className="space-y-1 sm:col-span-2">
-                <Label>Assigned Engineer</Label>
-                <Select
-                  value={form.assigneeId || "__unassigned__"}
-                  onValueChange={(value) =>
-                    setForm((current) => ({
-                      ...current,
-                      assigneeId: value === "__unassigned__" ? "" : value,
-                    }))
-                  }
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select an Engineer…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__unassigned__">Unassigned</SelectItem>
-                    {engineers?.map((engineer) => (
-                      <SelectItem key={engineer.id} value={String(engineer.id)}>
-                        {engineer.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {engineers?.length === 0 && (
-                  <p className="text-xs text-amber-700">
-                    No users have the Engineering role. An admin can add or update one in User Management.
-                  </p>
-                )}
-              </div>
-            )}
             <div className="space-y-1"><Label required>Customer Name</Label><Input {...f("customerName")} /></div>
             <div className="space-y-1"><Label required>Quote Number</Label><Input {...f("quoteNumber")} /></div>
             <div className="space-y-1">
@@ -2189,12 +2163,13 @@ function EditableRequestDetails({
               </Select>
             </div>
             <div className="space-y-1">
-              <Label>Machine Type</Label>
+              <Label>System Type</Label>
               <Select {...sel("machineType")}>
                 <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent>{MACHINE_TYPE_OPTS.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}</SelectContent>
               </Select>
             </div>
+            <div className="space-y-1"><Label required>Specimen Dimensions</Label><Input {...f("specimenDimensions")} /></div>
             <div className="space-y-1">
               <Label>Expected Force Range</Label>
               <div className="flex overflow-hidden rounded-md border border-input bg-background shadow-sm focus-within:ring-1 focus-within:ring-ring">
@@ -2239,8 +2214,7 @@ function EditableRequestDetails({
                 </Select>
               </div>
             </div>
-            <div className="space-y-1"><Label required>Materials to be Tested</Label><Input {...f("materials")} /></div>
-            <div className="space-y-1"><Label required>Specimen Dimensions</Label><Input {...f("specimenDimensions")} /></div>
+            <div className="space-y-1 sm:col-span-2"><Label required>Materials to be Tested</Label><Input {...f("materials")} /></div>
             <div className="space-y-1 sm:col-span-2"><Label>Results Required</Label><Input {...f("resultsRequired")} /></div>
             <div className="space-y-1 sm:col-span-2"><Label>Relevant Standard</Label><Input {...f("relevantStandards")} /></div>
             <div className="space-y-1 sm:col-span-2"><Label>Custom Requests</Label><Textarea rows={3} {...f("customDetails")} /></div>
@@ -2273,11 +2247,15 @@ function EditableRequestDetails({
 
 function EditableEngineeringOutput({
   output,
+  enteredByName,
+  enteredAt,
   etoId,
   canEdit,
   onSaved,
 }: {
   output: EngineeringOutput;
+  enteredByName?: string | null;
+  enteredAt?: string | null;
   etoId: number;
   canEdit: boolean;
   onSaved: () => void;
@@ -2338,7 +2316,10 @@ function EditableEngineeringOutput({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold text-purple-800">Engineering Output</CardTitle>
+          <div>
+            <CardTitle className="text-base font-semibold text-purple-800">Engineering Output</CardTitle>
+            <OutputAttribution name={enteredByName} enteredAt={enteredAt} />
+          </div>
           {canEdit && !editing && (
             <Button variant="ghost" size="sm" onClick={startEdit} className="h-7 px-2 text-slate-500 hover:text-slate-700">
               <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -2357,25 +2338,25 @@ function EditableEngineeringOutput({
       <CardContent>
         {!editing ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            {output.estimatedDesignHours && <DetailField label="Estimated Design hours" value={output.estimatedDesignHours} />}
-            {output.designCost !== null && output.designCost !== undefined && <DetailField label="Design Cost" value={formatMoney(output.designCost, output.designCostCurrency ?? "USD")} />}
-            {output.designLeadTimeWeeks !== null && output.designLeadTimeWeeks !== undefined && <DetailField label="Design Lead Time" value={`${output.designLeadTimeWeeks} weeks`} />}
+            <DetailField label="Estimated Design hours" value={output.estimatedDesignHours} />
+            <DetailField label="Design Cost" value={detailValue(output.designCost, value => formatMoney(value, output.designCostCurrency ?? "USD"))} />
+            <DetailField label="Design Lead Time" value={detailValue(output.designLeadTimeWeeks, value => `${value} weeks`)} />
+            <DetailField label="Cost Estimate" value={detailValue(output.costEstimate, value => formatMoney(value, output.costEstimateCurrency ?? "USD"))} />
+            <DetailField label="Doc Lead Time (weeks)" value={output.docLeadtime} />
+            <DetailField label="Risk Score" value={output.riskScore} />
+            <DetailField label="P/N Guidance" value={output.pnGuidance} fullWidth />
+            <DetailField label="Risk Notes" value={output.riskNotes} fullWidth />
+            <DetailField label="Notes" value={output.notes} fullWidth />
             {output.estimatedDesignHours && !output.designCost && !output.designLeadTimeWeeks && (
               <p className="text-xs text-slate-500 sm:col-span-2">Design calculations were not recorded for this earlier Engineering review. Its existing result has not been changed.</p>
             )}
-            {output.costEstimate && <DetailField label="Cost Estimate" value={formatMoney(output.costEstimate, output.costEstimateCurrency ?? "USD")} />}
-            {output.docLeadtime && <DetailField label="Doc Lead Time (weeks)" value={output.docLeadtime} />}
-            {output.pnGuidance && <DetailField label="P/N Guidance" value={output.pnGuidance} fullWidth />}
-            {output.riskScore && <DetailField label="Risk Score" value={output.riskScore} />}
-            {output.riskScore === "High" && output.riskNotes && <DetailField label="Risk Notes" value={output.riskNotes} fullWidth />}
-            {output.notes && <DetailField label="Notes" value={output.notes} fullWidth />}
             {!output.estimatedDesignHours && !output.designCost && !output.designLeadTimeWeeks && !output.costEstimate && !output.docLeadtime && !output.pnGuidance && !output.notes && !output.riskScore && (
               <p className="text-sm text-slate-400 sm:col-span-2">No output recorded yet.</p>
             )}
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div className="space-y-1">
+            <div className="space-y-1 sm:col-span-2">
               <Label required={!!output.estimatedDesignHours}>Estimated Design hours</Label>
               <Input type="number" min="0" max="1000000" step="any" {...f("estimatedDesignHours")} />
               <p className="text-xs text-slate-500">Changing hours recalculates Design Cost and Lead Time. Existing calculated ETOs keep their original formula rates.</p>
@@ -2413,11 +2394,15 @@ function EditableEngineeringOutput({
 
 function EditableProductionOutput({
   output,
+  enteredByName,
+  enteredAt,
   etoId,
   canEdit,
   onSaved,
 }: {
   output: ProductionOutput;
+  enteredByName?: string | null;
+  enteredAt?: string | null;
   etoId: number;
   canEdit: boolean;
   onSaved: () => void;
@@ -2482,7 +2467,10 @@ function EditableProductionOutput({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold text-amber-800">Production Output</CardTitle>
+          <div>
+            <CardTitle className="text-base font-semibold text-amber-800">Production Output</CardTitle>
+            <OutputAttribution name={enteredByName} enteredAt={enteredAt} />
+          </div>
           {canEdit && !editing && (
             <Button variant="ghost" size="sm" onClick={startEdit} className="h-7 px-2 text-slate-500 hover:text-slate-700">
               <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -2501,20 +2489,20 @@ function EditableProductionOutput({
       <CardContent>
         {!editing ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            {output.procurementCost !== null && output.procurementCost !== undefined && <DetailField label="Procurement Cost" value={formatMoney(output.procurementCost, output.procurementCostCurrency ?? "USD")} />}
-            {output.procurementLeadTime !== null && output.procurementLeadTime !== undefined && <DetailField label="Procurement Lead Time (weeks)" value={output.procurementLeadTime} />}
-            {output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined && <DetailField label="Assembly Time (hours)" value={output.assemblyTimeHours} />}
-            {output.assemblyCost !== null && output.assemblyCost !== undefined && <DetailField label="Assembly Cost" value={formatMoney(output.assemblyCost, output.assemblyCostCurrency ?? "USD")} />}
-            {output.assemblyLeadTimeWeeks !== null && output.assemblyLeadTimeWeeks !== undefined && <DetailField label="Assembly Lead Time (weeks)" value={output.assemblyLeadTimeWeeks} />}
-            {output.riskScore && <DetailField label="Risk Score" value={output.riskScore} />}
-            {output.riskScore === "High" && output.riskNotes && <DetailField label="Risk Notes" value={output.riskNotes} fullWidth />}
+            <DetailField label="Procurement Cost" value={detailValue(output.procurementCost, value => formatMoney(value, output.procurementCostCurrency ?? "USD"))} />
+            <DetailField label="Procurement Lead Time (weeks)" value={output.procurementLeadTime} />
+            <DetailField label="Assembly Time (hours)" value={output.assemblyTimeHours} />
+            <DetailField label="Assembly Cost" value={detailValue(output.assemblyCost, value => formatMoney(value, output.assemblyCostCurrency ?? "USD"))} />
+            <DetailField label="Assembly Lead Time (weeks)" value={output.assemblyLeadTimeWeeks} />
+            <DetailField label="Risk Score" value={output.riskScore} />
+            <DetailField label="Risk Notes" value={output.riskNotes} fullWidth />
+            <p className="text-xs text-slate-500 sm:col-span-2 border-t pt-3">Previously recorded production values</p>
+            <DetailField label="Mfg Lead Time (weeks)" value={output.mfgLeadtime} />
+            <DetailField label="Prod Lead Time (weeks)" value={output.prodLeadtime} />
+            <DetailField label="Notes" value={output.notes} fullWidth />
             {output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined && output.assemblyCost === null && (
               <p className="text-xs text-slate-500 sm:col-span-2">This previously saved Assembly Time has no calculated estimate. Change the hours and save to calculate it.</p>
             )}
-            {(output.mfgLeadtime || output.prodLeadtime) && <p className="text-xs text-slate-500 sm:col-span-2 border-t pt-3">Previously recorded production values</p>}
-            {output.mfgLeadtime && <DetailField label="Mfg Lead Time (weeks)" value={output.mfgLeadtime} />}
-            {output.prodLeadtime && <DetailField label="Prod Lead Time (weeks)" value={output.prodLeadtime} />}
-            {output.notes && <DetailField label="Notes" value={output.notes} fullWidth />}
             {!output.procurementCost && !output.procurementLeadTime && !output.assemblyTimeHours && !output.mfgLeadtime && !output.prodLeadtime && !output.notes && !output.riskScore && (
               <p className="text-sm text-slate-400 sm:col-span-2">No output recorded yet.</p>
             )}
@@ -2538,7 +2526,7 @@ function EditableProductionOutput({
               <Label>Procurement Lead Time (weeks)</Label>
               <Input type="number" min="0" step="any" {...f("procurementLeadTime")} />
             </div>
-            <div className="space-y-1">
+            <div className="space-y-1 sm:col-span-2">
               <Label required={output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined}>Assembly Time (hours)</Label>
               <Input type="number" min="0" step="any" {...f("assemblyTimeHours")} />
             </div>
@@ -2560,11 +2548,15 @@ function EditableProductionOutput({
 
 function EditableArtFinalOutput({
   output,
+  enteredByName,
+  enteredAt,
   etoId,
   canEdit,
   onSaved,
 }: {
   output: ArtFinalOutput;
+  enteredByName?: string | null;
+  enteredAt?: string | null;
   etoId: number;
   canEdit: boolean;
   onSaved: () => void;
@@ -2616,7 +2608,10 @@ function EditableArtFinalOutput({
     <Card>
       <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-semibold text-cyan-800">ART Final Output</CardTitle>
+          <div>
+            <CardTitle className="text-base font-semibold text-cyan-800">ART Final Output</CardTitle>
+            <OutputAttribution name={enteredByName} enteredAt={enteredAt} />
+          </div>
           {canEdit && !editing && (
             <Button variant="ghost" size="sm" onClick={startEdit} className="h-7 px-2 text-slate-500 hover:text-slate-700">
               <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
@@ -2635,10 +2630,10 @@ function EditableArtFinalOutput({
       <CardContent>
         {!editing ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
-            {output.marketPrice && <DetailField label="Market Price" value={formatMoney(output.marketPrice, output.marketPriceCurrency ?? "USD")} />}
-            {output.marketLeadtime && <DetailField label="Market Lead Time (weeks)" value={output.marketLeadtime} />}
-            {output.quoteDescription && <DetailField label="Quote Description" value={output.quoteDescription} fullWidth />}
-            {output.notes && <DetailField label="Notes" value={output.notes} fullWidth />}
+            <DetailField label="Market Price" value={detailValue(output.marketPrice, value => formatMoney(value, output.marketPriceCurrency ?? "USD"))} />
+            <DetailField label="Market Lead Time (weeks)" value={output.marketLeadtime} />
+            <DetailField label="Quote Description" value={output.quoteDescription} fullWidth />
+            <DetailField label="Notes" value={output.notes} fullWidth />
             {!output.marketPrice && !output.marketLeadtime && !output.quoteDescription && !output.notes && (
               <p className="text-sm text-slate-400 sm:col-span-2">No output recorded yet.</p>
             )}
@@ -2693,28 +2688,5 @@ function CurrencySelect({
         ))}
       </SelectContent>
     </Select>
-  );
-}
-
-function DetailField({
-  label,
-  value,
-  fullWidth = false,
-  capitalize = false,
-  className = "",
-}: {
-  label: string;
-  value: string;
-  fullWidth?: boolean;
-  capitalize?: boolean;
-  className?: string;
-}) {
-  return (
-    <div className={fullWidth ? "sm:col-span-2" : ""}>
-      <div className="text-xs font-medium text-slate-500 uppercase tracking-wide mb-0.5">
-        {label}<FieldHelp field={label} />
-      </div>
-      <p className={`text-slate-800 ${capitalize ? "capitalize" : ""} ${className}`}>{value}</p>
-    </div>
   );
 }

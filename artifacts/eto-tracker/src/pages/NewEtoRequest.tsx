@@ -371,7 +371,7 @@ export default function NewEtoRequest() {
                 render={({ field }) => (
                   <Select value={field.value} onValueChange={field.onChange}>
                     <SelectTrigger>
-                      <SelectValue placeholder="Select machine…" />
+                      <SelectValue placeholder="Select system type…" />
                     </SelectTrigger>
                     <SelectContent>
                       {MACHINE_TYPE_OPTIONS.map((o) => (

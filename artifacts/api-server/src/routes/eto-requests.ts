@@ -13,7 +13,7 @@ import {
   commentsTable,
   attachmentsTable,
 } from "@workspace/db/schema";
-import { and, eq, desc, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, eq, desc, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 
 // ---- Overdue threshold constants (mirrors src/scripts/remind.ts) ----
 const TERMINAL_STAGES = ["won", "declined", "lost", "closed", "abandoned"];
@@ -38,6 +38,10 @@ import { parseIntParam } from "../lib/params";
 import { ObjectStorageService } from "../lib/objectStorage";
 import { getSplitFamilyMetadata } from "../lib/splitFamily";
 import { withArchiveMetadata } from "../lib/shared-merge/database";
+import { outputAuthorSelections, outputEnteredAtSelections } from "../lib/output-authors";
+import { columnFilterPredicate, parseColumnFilters } from "../lib/eto-column-filters";
+import { personalViewSchema, personalRequestPredicate } from "../lib/personal-requests";
+import { requestSortSchema, etoRequestOrder } from "../lib/eto-request-sort";
 
 const router = Router();
 const objectStorageService = new ObjectStorageService();
@@ -49,7 +53,7 @@ const effectiveStageSql = sql<string>`CASE
   WHEN ${etoRequestsTable.stage} = 'declined' AND EXISTS (
     SELECT 1
     FROM ${stageTransitionsTable} legacy_loss
-    WHERE legacy_loss.eto_request_id = ${etoRequestsTable.id}
+    WHERE legacy_loss.eto_request_id = ${etoRequestsTable}.${sql.identifier(etoRequestsTable.id.name)}
       AND legacy_loss.decision = 'mark-lost'
   ) THEN 'lost'
   ELSE ${etoRequestsTable.stage}
@@ -59,6 +63,8 @@ async function fetchEtoWithJoins(id: number, epoch: string | null = null) {
   const rows = await db
     .select({
       r: etoRequestsTable,
+      ...outputAuthorSelections,
+      ...outputEnteredAtSelections,
       effectiveStage: effectiveStageSql,
       assigneeName: sql<string | null>`a.name`,
       assigneeRole: sql<string | null>`a.role`,
@@ -78,7 +84,7 @@ async function fetchEtoWithJoins(id: number, epoch: string | null = null) {
     .limit(1);
 
   if (!rows.length) return null;
-  const { r, effectiveStage, assigneeName, assigneeRole, stickyEngineerName, submittedByName, parentEtoNumber } = rows[0];
+  const { r, effectiveStage, assigneeName, assigneeRole, stickyEngineerName, submittedByName, parentEtoNumber, ...authors } = rows[0];
   const splitFamily = getSplitFamilyMetadata(r, parentEtoNumber);
   const splitChildren = await db
     .select({
@@ -91,6 +97,7 @@ async function fetchEtoWithJoins(id: number, epoch: string | null = null) {
     .orderBy(etoRequestsTable.splitSequence);
 
   const [result] = await withArchiveMetadata([{
+    ...authors,
     id: r.id,
     etoNumber: r.etoNumber,
     customerName: r.customerName,
@@ -149,6 +156,19 @@ async function fetchEtoWithJoins(id: number, epoch: string | null = null) {
 /** GET /api/eto-requests — paginated + filterable */
 router.get("/", requireAuth, async (req, res, next) => {
   try {
+    const sort = requestSortSchema.safeParse({ sortBy: req.query.sortBy, sortDirection: req.query.sortDirection });
+    if (!sort.success) {
+      res.status(400).json({ error: "Invalid sort column or direction" }); return;
+    }
+    const requestedOrder = etoRequestOrder(sort.data, effectiveStageSql);
+    const personalView = personalViewSchema.optional().safeParse(req.query.personalView);
+    if (!personalView.success) {
+      res.status(400).json({ error: "Invalid personal report" }); return;
+    }
+    const parsedFilters = parseColumnFilters(req.query.columnFilters);
+    if (!parsedFilters.success) {
+      res.status(400).json({ error: "Invalid column filters. Use supported column names and a valid YYYY-MM-DD date." }); return;
+    }
     const stage = typeof req.query.stage === "string" ? req.query.stage.trim() : undefined;
     const search = typeof req.query.search === "string" ? req.query.search.trim() : undefined;
     const rawAssigneeId = typeof req.query.assigneeId === "string" ? parseInt(req.query.assigneeId, 10) : undefined;
@@ -304,9 +324,11 @@ router.get("/", requireAuth, async (req, res, next) => {
       : null;
 
     const standardClauses = [
+      personalView.data ? personalRequestPredicate(personalView.data, (res.locals.dbUser as User).id) : null,
+      columnFilterPredicate(parsedFilters.data) ?? null,
       archiveClause,
       stageClause,
-      assigneeId ? eq(etoRequestsTable.assigneeId, assigneeId) : null,
+      assigneeId === -1 ? isNull(etoRequestsTable.assigneeId) : assigneeId ? eq(etoRequestsTable.assigneeId, assigneeId) : null,
       searchPattern
         ? or(
             ilike(etoRequestsTable.customerName, searchPattern),
@@ -338,9 +360,9 @@ router.get("/", requireAuth, async (req, res, next) => {
       splitFamilyClause,
       splitOnlyClause,
     ].filter((c): c is NonNullable<typeof c> => c !== null);
-    // A direct family view is authoritative: always return the complete family,
-    // even if the URL also contains stale search, stage, assignee, or overdue filters.
-    const clauses = splitFamilyId && splitFamilyClause
+    // Direct family views ignore stale grid filters, but must never discard a
+    // personal report's identity scope or add unrelated family members to it.
+    const clauses = splitFamilyId && splitFamilyClause && !personalView.data
       ? [splitFamilyClause, ...(archiveClause ? [archiveClause] : [])]
       : standardClauses;
 
@@ -371,37 +393,55 @@ router.get("/", requireAuth, async (req, res, next) => {
       .select({ familyId: matchingFamilies.familyId })
       .from(matchingFamilies);
 
-    // Filters select families, not individual rows. Counts and page contents
-    // then expand every selected family so stage/search/queue filters cannot
-    // strand a parent or sibling.
-    const [[{ totalGroups }], [{ total }]] = await Promise.all([
-      db
-        .select({ totalGroups: sql<number>`count(*)::int` })
-        .from(matchingFamilies),
-      db
-        .select({ total: sql<number>`count(*)::int` })
-        .from(etoRequestsTable)
-        .where(and(inArray(familyKey, matchingFamilyIds), archiveClause ?? undefined)),
-    ]);
+    // Column-header filters match individual requests. Retain family pagination
+    // for existing callers and explicit "view family" links.
+    const columnMode = personalView.data !== undefined || ((req.query.columnFilters !== undefined || !!requestedOrder) && !splitFamilyId);
+    const sortDate = personalView.data ? etoRequestsTable.updatedAt : etoRequestsTable.createdAt;
+    const rowOrder = requestedOrder ?? [desc(sortDate), desc(etoRequestsTable.id)];
+    let totalGroups: number;
+    let total: number;
+    let selectedIds: number[];
+    if (columnMode) {
+      const [countRows, pageRows] = await Promise.all([
+        db.select({ total: sql<number>`count(*)::int` }).from(etoRequestsTable).where(where),
+        db.select({ id: etoRequestsTable.id }).from(etoRequestsTable).where(where)
+          .orderBy(...rowOrder).limit(limit).offset(offset),
+      ]);
+      total = totalGroups = countRows[0].total;
+      selectedIds = pageRows.map(row => row.id);
+    } else {
+      const [[counts], [requestCounts]] = await Promise.all([
+        db
+          .select({ totalGroups: sql<number>`count(*)::int` })
+          .from(matchingFamilies),
+        db
+          .select({ total: sql<number>`count(*)::int` })
+          .from(etoRequestsTable)
+          .where(and(inArray(familyKey, matchingFamilyIds), archiveClause ?? undefined)),
+      ]);
+      totalGroups = counts.totalGroups;
+      total = requestCounts.total;
 
-    // Page by family keys first so every member of a matching family stays on
-    // the same page. "limit" is the number of list groups per page.
-    const familyPage = await db
-      .select()
-      .from(matchingFamilies)
-      .orderBy(
-        desc(matchingFamilies.familyCreatedAt),
-        desc(matchingFamilies.familyId),
-      )
-      .limit(limit)
-      .offset(offset);
-    const familyIds = familyPage.map((family) => family.familyId);
+      // Keep every member of an explicitly selected family on the same page.
+      const familyPage = await db
+        .select()
+        .from(matchingFamilies)
+        .orderBy(
+          desc(matchingFamilies.familyCreatedAt),
+          desc(matchingFamilies.familyId),
+        )
+        .limit(limit)
+        .offset(offset);
+      selectedIds = familyPage.map((family) => family.familyId);
+    }
 
-    const rows = familyIds.length === 0
+    const rows = selectedIds.length === 0
       ? []
       : await db
         .select({
           r: etoRequestsTable,
+          ...outputAuthorSelections,
+          ...outputEnteredAtSelections,
           effectiveStage: effectiveStageSql,
           assigneeName: sql<string | null>`a.name`,
           assigneeRole: sql<string | null>`a.role`,
@@ -417,15 +457,17 @@ router.get("/", requireAuth, async (req, res, next) => {
         .leftJoin(sql`${usersTable} a`, sql`a.id = ${etoRequestsTable.assigneeId}`)
         .leftJoin(sql`${usersTable} se`, sql`se.id = ${etoRequestsTable.stickyEngineerUserId}`)
         .innerJoin(sql`${usersTable} sb`, sql`sb.id = ${etoRequestsTable.submittedById}`)
-        .where(and(inArray(familyKey, familyIds), archiveClause ?? undefined))
+        .where(and(columnMode ? inArray(etoRequestsTable.id, selectedIds) : inArray(familyKey, selectedIds), archiveClause ?? undefined))
         .orderBy(
+          ...(columnMode || requestedOrder ? rowOrder : []),
           desc(familyCreatedAt),
           desc(familyKey),
           sql`CASE WHEN ${etoRequestsTable.parentEtoRequestId} IS NULL THEN 0 ELSE ${etoRequestsTable.splitSequence} END`,
           desc(etoRequestsTable.id),
         );
 
-    const items = rows.map(({ r, effectiveStage, assigneeName, assigneeRole, stickyEngineerName, submittedByName, parentEtoNumber }) => ({
+    const items = rows.map(({ r, effectiveStage, assigneeName, assigneeRole, stickyEngineerName, submittedByName, parentEtoNumber, ...authors }) => ({
+      ...authors,
       ...getSplitFamilyMetadata(r, parentEtoNumber),
       id: r.id,
       etoNumber: r.etoNumber,
@@ -913,7 +955,7 @@ router.patch("/:id", requireAuth, async (req, res, next) => {
       { key: "quoteRevision", col: "Quote Revision", value: quoteRevision },
       { key: "distributor", col: "Distributor", value: distributor },
       { key: "requestType", col: "Request Type", value: requestType },
-      { key: "machineType", col: "Machine Type", value: machineType },
+      { key: "machineType", col: "System Type", value: machineType },
       { key: "expectedForceRange", col: "Expected Force Range", value: expectedForceRange },
       { key: "expectedForceUnit", col: "Expected Force Unit", value: expectedForceUnit },
       { key: "expectedDisplacement", col: "Expected Displacement", value: expectedDisplacement },

@@ -1,6 +1,41 @@
 import { describe, expect, it } from "vitest";
 import { isWholeMoney, isWholeBudget, calculateWholeCost } from "../money";
 import { formatMoney, moneyInputValue, formatHistoryMoney } from "../../../../eto-tracker/src/lib/money";
+import { detailValue } from "../../../../eto-tracker/src/lib/detail-value";
+import { formatOutputTimestamp } from "../../../../eto-tracker/src/lib/output-timestamp";
+
+describe("Output entry date and time", () => {
+  it.each([null, undefined, "", " ", "not-a-date"])("does not invent a timestamp for %j", value => {
+    expect(formatOutputTimestamp(value)).toBeNull();
+  });
+  it("includes a readable date, time including seconds, and time zone", () => {
+    const result = formatOutputTimestamp("2026-12-01T13:45:12.000Z", "UTC")!;
+    expect(result).toContain("2026");
+    expect(result).toContain("45:12");
+    expect(result).toContain("UTC");
+  });
+  it("shows timestamps in the requested display timezone rather than treating them as date-only", () => {
+    const value = "2026-12-01T01:45:12.000Z";
+    expect(formatOutputTimestamp(value, "UTC")).not.toBe(formatOutputTimestamp(value, "America/New_York"));
+  });
+});
+
+describe("Read-only field placeholders", () => {
+  it.each([null, undefined, "", "   ", "\n\t"])("shows N/A for an empty field %j", value => {
+    expect(detailValue(value)).toBe("N/A");
+    expect(detailValue(value, amount => formatMoney(amount, "GBP"))).toBe("N/A");
+  });
+  it.each([0, "0"])("does not treat zero as missing %j", value => {
+    expect(detailValue(value)).toBe("0");
+    expect(detailValue(value, amount => formatMoney(amount, "GBP"))).toBe("£0");
+  });
+  it("preserves entered values, explicit No responses, line breaks and unit formatting", () => {
+    expect(detailValue("No")).toBe("No");
+    expect(detailValue("Line one\nLine two")).toBe("Line one\nLine two");
+    expect(detailValue("5", amount => `${amount} weeks`)).toBe("5 weeks");
+    expect(detailValue("", amount => `${amount} weeks`)).toBe("N/A");
+  });
+});
 
 describe("Whole-number money", () => {
   it.each(["0", "12", "1000000"])("accepts a whole amount %s", (amount) => {

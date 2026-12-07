@@ -83,6 +83,33 @@ describe("Calculator input currencies", () => {
   });
 });
 
+describe("First output entry attribution", () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/eto-requests/:id", outputsRouter);
+  it.each([
+    { role: "engineering", path: "engineering-output", section: "engineering", body: { riskScore: "Low", notes: "Engineering entry" } },
+    { role: "production", path: "production-output", section: "production", body: { riskScore: "Low", procurementCost: "100", procurementCostCurrency: "GBP" } },
+    { role: "art", path: "art-final-output", section: "art-final", body: { marketPrice: "100", quoteDescription: "Part description" } },
+  ])("records the real actor on the first $section save", async ({ role, path, section, body }) => {
+    activeRole = role;
+    vi.clearAllMocks();
+    const audits: any[] = [];
+    mockSelect.mockReturnValue({ from: () => ({ where: () => ({ limit: async () => [] }) }) });
+    mockInsert.mockImplementation((table: unknown) => ({
+      values: (values: Record<string, unknown>) => {
+        if (table === detailChangesTable) { audits.push(values); return Promise.resolve(); }
+        return { onConflictDoUpdate: () => ({ returning: async () => [{ id: 1, ...values, createdAt: new Date() }] }) };
+      },
+    }));
+    const response = await request(app).put(`/eto-requests/42/${path}`).send(body);
+    expect(response.status).toBe(200);
+    expect(audits).toHaveLength(1);
+    expect(audits[0]).toMatchObject({ etoRequestId: 42, section, changedById: 7 });
+    expect(audits[0].changes.length).toBeGreaterThan(0);
+  });
+});
+
 describe("Engineering Output calculation snapshots", () => {
   it.each(["engineering", "eng-prod"])("keeps the original formula when %s edits design hours after Admin changes settings", async (role) => {
     activeRole = role;

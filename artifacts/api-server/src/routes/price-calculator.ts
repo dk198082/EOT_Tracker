@@ -43,6 +43,9 @@ router.put("/admin/price-calculator", requireAuth, async (req, res, next) => {
 });
 
 router.get("/eto-requests/:id/price-calculator", requireAuth, async (req, res, next) => {
+  if (!hasRole(res.locals.dbUser as User, "art")) {
+    res.status(403).json({ error: "Only ART or SuperUser may view the Price Calculator" }); return;
+  }
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) {
     res.status(400).json({ error: "Invalid id" }); return;

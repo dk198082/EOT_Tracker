@@ -1,18 +1,16 @@
 import { useAuth } from "@workspace/replit-auth-web";
 import { useState } from "react";
 import { useLocation, Link } from "wouter";
-import { LayoutDashboard, ClipboardList, PlusCircle, LogOut, Shield, GitBranch, Eye, RotateCcw, Menu } from "lucide-react";
+import { LayoutDashboard, ClipboardList, PlusCircle, LogOut, Shield, GitBranch, Eye, RotateCcw, Menu, PanelLeftClose, PanelLeftOpen, CircleUserRound } from "lucide-react";
 import { UserSync } from "./UserSync";
 import { ROLE_SIMULATION_STORAGE_KEY, useGetMe } from "@workspace/api-client-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 
-const alwaysVisibleNavItems = [
-  { href: "/eto-requests", label: "ETO Requests", icon: ClipboardList },
-  { href: "/dashboard", label: "ART Dashboard", icon: LayoutDashboard },
-  { href: "/workflow", label: "Workflow", icon: GitBranch },
-];
+const dashboardNavItem = { href: "/dashboard", label: "User Dashboard", icon: LayoutDashboard };
+const requestsNavItem = { href: "/eto-requests", label: "ETO Requests", icon: ClipboardList };
+const workflowNavItem = { href: "/workflow", label: "Workflow", icon: GitBranch };
 
 const ROLE_LABELS: Record<string, string> = {
   none: "None",
@@ -27,17 +25,28 @@ const ROLE_LABELS: Record<string, string> = {
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try { return window.localStorage.getItem("eto.sidebar-collapsed") === "true"; }
+    catch { return false; }
+  });
+  function changeSidebarCollapsed(collapsed: boolean) {
+    setSidebarCollapsed(collapsed);
+    // Storage can be blocked by browser policy; the current view still works.
+    try { window.localStorage.setItem("eto.sidebar-collapsed", String(collapsed)); } catch {}
+  }
   const [location] = useLocation();
   const { user, logout } = useAuth();
   const { data: me, isLoading: isMeLoading, isError: isMeError } = useGetMe();
   const effectiveRole = me?.role ?? "";
+  const canCreateRequest = effectiveRole === "sales" || effectiveRole === "superuser";
 
   const navItems = [
-    alwaysVisibleNavItems[0],
-    ...(effectiveRole === "sales" || effectiveRole === "superuser"
+    dashboardNavItem,
+    ...(canCreateRequest
       ? [{ href: "/eto-requests/new", label: "New Request", icon: PlusCircle }]
-      : []),
-    ...alwaysVisibleNavItems.slice(1),
+      : [workflowNavItem]),
+    requestsNavItem,
+    ...(canCreateRequest ? [workflowNavItem] : []),
     ...(effectiveRole === "admin" || effectiveRole === "superuser"
       ? [{ href: "/admin", label: "Admin", icon: Shield }]
       : []),
@@ -105,15 +114,26 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const sidebarContent = (
+  const sidebarContent = (collapsed = false) => (
     <>
-        <div className="p-5 border-b border-white/10">
+        <div className={`border-b border-white/10 ${collapsed ? "p-3" : "p-5"}`}>
+          <div className={`flex items-center ${collapsed ? "flex-col gap-3" : "justify-between gap-1"}`}>
           <div className="flex items-center gap-3">
             <img src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/logo-light.svg`} alt="" className="h-8 w-8" />
-            <span className="text-white font-bold text-lg">ETO Tracker</span>
+            <span className={collapsed ? "sr-only" : "whitespace-nowrap text-white font-bold text-lg"}>ETO Tracker</span>
+          </div>
+          <button type="button"
+            onClick={() => changeSidebarCollapsed(!collapsed)}
+            aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand navigation" : "Collapse navigation"}
+            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 md:inline-flex"
+            data-testid="toggle-sidebar">
+            {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+          </button>
           </div>
         </div>
-        <nav className="flex-1 p-4 space-y-1">
+        <nav aria-label="Main navigation" className={`flex-1 space-y-1 ${collapsed ? "p-2" : "p-4"}`}>
           {navItems.map(({ href, label, icon: Icon }) => {
             const active = href === "/eto-requests"
               ? location === href
@@ -123,21 +143,31 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               <Link
                 key={href}
                 href={href}
+                aria-label={collapsed ? label : undefined}
+                aria-current={active ? "page" : undefined}
+                title={collapsed ? label : undefined}
                 onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                className={`flex items-center gap-3 ${collapsed ? "justify-center px-0" : "px-3"} py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   active
                     ? "bg-[#E8A020]/20 text-amber-200"
                     : "text-slate-300 hover:bg-white/10 hover:text-white"
                 }`}
               >
-                <Icon className="h-5 w-5 shrink-0" />
-                {label}
+                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
+                <span className={collapsed ? "sr-only" : undefined}>{label}</span>
               </Link>
             );
           })}
         </nav>
-        <div className="p-4 border-t border-white/10">
-          {me?.canSimulateRoles && (
+        <div className={`border-t border-white/10 ${collapsed ? "p-2" : "p-4"}`}>
+          {me?.canSimulateRoles && collapsed && (
+            <button type="button" onClick={() => changeSidebarCollapsed(false)}
+              title="View as role" aria-label="Expand navigation to change simulated role"
+              className="mb-3 flex h-10 w-full items-center justify-center rounded-lg text-amber-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300">
+              <Eye className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+          {me?.canSimulateRoles && !collapsed && (
             <div className="mb-4 rounded-lg border border-white/15 bg-white/5 p-3">
               <label className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
                 <Eye className="h-3.5 w-3.5" />
@@ -161,7 +191,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </p>
             </div>
           )}
-          <div className="text-slate-300 text-sm mb-3">
+          {collapsed && <div className="mb-3 flex justify-center text-slate-300"
+            title={`${[user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "Account"} · ${ROLE_LABELS[me.role] ?? me.role}`}
+            role="img" aria-label={`Account role: ${ROLE_LABELS[me.role] ?? me.role}`}>
+            <CircleUserRound className="h-5 w-5" aria-hidden="true" />
+          </div>}
+          <div className={collapsed ? "sr-only" : "text-slate-300 text-sm mb-3"}>
             <div className="font-medium text-white truncate">
               {[user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email}
             </div>
@@ -170,10 +205,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </div>
           </div>
           <button
+            type="button"
             onClick={handleLogout}
-            className="flex items-center gap-2 text-slate-400 hover:text-white text-sm transition-colors w-full"
+            title={collapsed ? "Sign out" : undefined}
+            aria-label="Sign out"
+            className={`flex items-center gap-2 rounded text-slate-400 hover:text-white text-sm transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${collapsed ? "h-10 justify-center hover:bg-white/10" : ""}`}
           >
-            <LogOut className="h-4 w-4" /> Sign out
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" /><span className={collapsed ? "sr-only" : undefined}>Sign out</span>
           </button>
         </div>
     </>
@@ -182,8 +220,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-[100dvh]">
       <UserSync />
-      <aside className="hidden md:flex w-64 bg-[#1E3A5F] flex-col shrink-0">
-        {sidebarContent}
+      <aside className={`hidden md:flex bg-[#1E3A5F] flex-col shrink-0 transition-[width] duration-200 motion-reduce:transition-none ${sidebarCollapsed ? "w-[72px]" : "w-64"}`}>
+        {sidebarContent(sidebarCollapsed)}
       </aside>
       {/* Main content */}
       <main className="flex-1 min-w-0 bg-slate-50 overflow-auto">
@@ -199,7 +237,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               className="w-64 max-w-[85vw] p-0 gap-0 border-none bg-[#1E3A5F] flex flex-col overflow-y-auto [&>button]:text-white">
               <SheetTitle className="sr-only">ETO Tracker navigation</SheetTitle>
               <SheetDescription className="sr-only">Navigate the app and manage your session.</SheetDescription>
-              {sidebarContent}
+              {sidebarContent()}
             </SheetContent>
           </Sheet>
           <span className="font-bold">ETO Tracker</span>
