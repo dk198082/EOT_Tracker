@@ -78,18 +78,18 @@ try {
     ? body as Record<string, unknown>
     : null;
 
-console.log("[Admin Console diagnostic]", {
-  status: response.status,
-  contentType: response.headers.get("content-type"),
-  bodyType: typeof body,
-  keys: diagnosticBody ? Object.keys(diagnosticBody) : [],
-  allowedType: typeof diagnosticBody?.allowed,
-  reasonType: typeof diagnosticBody?.reason,
-  rolesIsArray: Array.isArray(diagnosticBody?.roles),
-  rolesItemTypes: Array.isArray(diagnosticBody?.roles)
-    ? diagnosticBody.roles.map((role) => typeof role)
-    : [],
-});
+// console.log("[Admin Console diagnostic]", {
+//   status: response.status,
+//   contentType: response.headers.get("content-type"),
+//   bodyType: typeof body,
+//   keys: diagnosticBody ? Object.keys(diagnosticBody) : [],
+//   allowedType: typeof diagnosticBody?.allowed,
+//   reasonType: typeof diagnosticBody?.reason,
+//   rolesIsArray: Array.isArray(diagnosticBody?.roles),
+//   rolesItemTypes: Array.isArray(diagnosticBody?.roles)
+//     ? diagnosticBody.roles.map((role) => typeof role)
+//     : [],
+// });
 
   if (typeof body !== "object" || body === null) {
   throw new AdminConsoleUnavailableError("invalid_response");
