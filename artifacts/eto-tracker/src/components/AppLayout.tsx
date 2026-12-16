@@ -39,6 +39,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { data: me, isLoading: isMeLoading, isError: isMeError } = useGetMe();
   const effectiveRole = me?.role ?? "";
   const canCreateRequest = effectiveRole === "sales" || effectiveRole === "superuser";
+  const isEmbedded =
+    typeof window !== "undefined" && window.self !== window.top;
 
   const navItems = [
     dashboardNavItem,
@@ -115,6 +117,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const sidebarContent = (collapsed = false) => (
+    
     <>
         <div className={`border-b border-white/10 ${collapsed ? "p-3" : "p-5"}`}>
           <div className={`flex items-center ${collapsed ? "flex-col gap-3" : "justify-between gap-1"}`}>
@@ -204,15 +207,19 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {ROLE_LABELS[me?.role ?? ""] ?? me?.role ?? ""}
             </div>
           </div>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title={collapsed ? "Sign out" : undefined}
-            aria-label="Sign out"
-            className={`flex items-center gap-2 rounded text-slate-400 hover:text-white text-sm transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${collapsed ? "h-10 justify-center hover:bg-white/10" : ""}`}
-          >
-            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" /><span className={collapsed ? "sr-only" : undefined}>Sign out</span>
-          </button>
+
+          {!isEmbedded && (
+              <button
+                type="button"
+                onClick={handleLogout}
+                title={collapsed ? "Sign out" : undefined}
+                aria-label="Sign out"
+                className={`flex items-center gap-2 rounded text-slate-400 hover:text-white text-sm transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${collapsed ? "h-10 justify-center hover:bg-white/10" : ""}`}
+              >
+                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className={collapsed ? "sr-only" : undefined}>Sign out</span>
+              </button>
+            )}
         </div>
     </>
   );
