@@ -745,7 +745,7 @@ router.post("/:id/split", requireAuth, async (req, res, next) => {
       return;
     }
     if (outcome.kind === "child-request") {
-      res.status(422).json({ error: "A split child cannot be split again" });
+      res.status(422).json({ error: "A Split Request cannot be split again" });
       return;
     }
     if (outcome.kind === "already-split") {

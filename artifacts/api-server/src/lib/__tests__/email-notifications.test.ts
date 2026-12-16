@@ -32,6 +32,7 @@ const events = [
   ["engineering_assignment", { fromStage: "engineering-review", toStage: "production-review", decision: "engineering-quote-ready" }],
   ["production_assignment", { fromStage: "production-review", toStage: "art-final-review", decision: "production-approve" }],
   ["quote_generated", { fromStage: "art-final-review", toStage: "quoted", decision: "art-final-quote" }],
+  ["quote_won_lost", { fromStage: "quoted", toStage: "won", decision: "mark-won", wonLostEmails: ["art@example.test", "eng@example.test", "prod@example.test"] }],
 ] as const;
 let enabled: string[];
 
@@ -198,8 +199,37 @@ describe("Workflow email notifications", () => {
     expect(await send({ to: ["person@example.test"], subject: "test", html: "<p>test</p>" })).toBe(false);
     expect(sendMailRequests()).toHaveLength(1);
   });
+  it("sends quote_won_lost to assigned ART, Engineering, and Production users for Won and Lost outcomes", async () => {
+    enabled = ["quote_won_lost"];
+    const recipients = ["art@example.test", "eng@example.test", "prod@example.test"];
+    const won = buildTransitionEmails({
+      ...base, fromStage: "quoted", toStage: "won", decision: "mark-won", wonLostEmails: recipients,
+    });
+    expect(won).toHaveLength(1);
+    expect(won[0].type).toBe("quote_won_lost");
+    expect(won[0].to).toEqual(recipients);
+    expect(won[0].subject).toContain("ETO-2026-0010");
+    expect(won[0].subject).toContain("Won");
+    expect(won[0].html).toContain("Won");
+
+    const lost = buildTransitionEmails({
+      ...base, fromStage: "quoted", toStage: "lost", decision: "mark-lost",
+      wonLostEmails: recipients, lossReason: "Budget constraints",
+    });
+    expect(lost).toHaveLength(1);
+    expect(lost[0].type).toBe("quote_won_lost");
+    expect(lost[0].to).toEqual(recipients);
+    expect(lost[0].subject).toContain("Lost");
+    expect(lost[0].html).toContain("Budget constraints");
+
+    expect(await sendTransitionEmails({
+      ...base, fromStage: "quoted", toStage: "lost", decision: "mark-lost",
+      wonLostEmails: recipients, lossReason: "Budget constraints",
+    })).toBe(true);
+    expect(sendMailRequests()).toHaveLength(1);
+  });
   it("keeps older workflow updates opt-in instead of bypassing the switches", async () => {
-    const context = { ...base, toStage: "won", decision: "mark-won", prevAssigneeEmail: "owner@example.test" };
+    const context = { ...base, fromStage: "art-review", toStage: "draft", decision: "return-draft" };
     expect(buildTransitionEmails(context)[0].type).toBe("other_workflow_updates");
     expect(await sendTransitionEmails(context)).toBe(false);
     expect(sendMailRequests()).toHaveLength(0);

@@ -123,23 +123,26 @@ export default function EtoDetail({ id }: EtoDetailProps) {
   const { data: me } = useGetMe();
   const { data: attachments } = useListAttachments(id);
 
+  const userRole = me?.role ?? "";
+  const canViewDepartmentOutputs = Boolean(userRole) && userRole !== "sales";
+
   // Conditional output queries
-  const showEngOutput = eto?.archived || (transitions?.some(
+  const showEngOutput = canViewDepartmentOutputs && (eto?.archived || (transitions?.some(
     (transition) => transition.decision === "engineering-quote-ready",
-  ) ?? false);
-  const showProdOutput = eto?.archived || (transitions?.some(
+  ) ?? false));
+  const showProdOutput = canViewDepartmentOutputs && (eto?.archived || (transitions?.some(
     (transition) => transition.decision === "production-approve",
-  ) ?? false);
+  ) ?? false));
   const showArtFinalOutput = eto?.archived || (
     (transitions?.some((transition) => transition.decision === "art-final-quote") ?? false)
     || (eto ? isPastStage(eto.stage, "art-final-review") : false)
   );
 
   const { data: engOutput, isLoading: engOutputLoading, error: engOutputError } = useGetEngineeringOutput(id, {
-    query: { enabled: showEngOutput || eto?.stage === "art-final-review", queryKey: getGetEngineeringOutputQueryKey(id) },
+    query: { enabled: canViewDepartmentOutputs && (showEngOutput || eto?.stage === "art-final-review"), queryKey: getGetEngineeringOutputQueryKey(id) },
   });
   const { data: prodOutput, isLoading: prodOutputLoading, error: prodOutputError } = useGetProductionOutput(id, {
-    query: { enabled: showProdOutput || eto?.stage === "art-final-review", queryKey: getGetProductionOutputQueryKey(id) },
+    query: { enabled: canViewDepartmentOutputs && (showProdOutput || eto?.stage === "art-final-review"), queryKey: getGetProductionOutputQueryKey(id) },
   });
   const { data: artFinalOutput, isLoading: artFinalOutputLoading } = useGetArtFinalOutput(id, {
     query: { enabled: showArtFinalOutput, queryKey: getGetArtFinalOutputQueryKey(id) },
@@ -167,8 +170,6 @@ export default function EtoDetail({ id }: EtoDetailProps) {
   const { mutate: createAttachment } = useCreateAttachment();
   const { mutateAsync: requestUploadUrl } = useRequestUploadUrl();
   const { mutate: splitEtoRequest, isPending: splitPending } = useSplitEtoRequest();
-
-  const userRole = me?.role ?? "";
 
   // Map from Uppy file ID → objectPath (populated during onGetUploadParameters)
   const objectPathMap = useRef<Map<string, string>>(new Map());
@@ -294,7 +295,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
             <div className="flex items-start gap-3">
               <GitBranch className="h-5 w-5 text-blue-600 mt-0.5 shrink-0" />
               <div className="space-y-2 min-w-0">
-                <p className="text-sm font-semibold text-slate-800">Linked split requests</p>
+                <p className="text-sm font-semibold text-slate-800">Split Requests</p>
                 {eto.parentEtoRequestId && eto.parentEtoNumber && (
                   <p className="text-sm text-slate-600">
                     Split from{" "}
@@ -981,7 +982,7 @@ function WorkflowActions({
       <div className="rounded-md border border-blue-100 bg-blue-50 p-3">
         <p className="text-sm font-medium text-slate-700">This original request has been split.</p>
         <p className="text-xs text-slate-500 mt-1">
-          Continue the workflow on each linked child ETO.
+          Continue the workflow on each linked Split Request.
         </p>
       </div>
     );
@@ -1038,6 +1039,10 @@ function WorkflowActions({
 
   if (stage === "quoted" && (isSuperUser || userRole === "sales" || userRole === "art")) {
     stageActions = <QuotedActions onTransition={onTransition} isPending={isPending} />;
+  }
+
+  if ((stage === "won" || stage === "lost" || stage === "closed") && (isSuperUser || userRole === "sales" || userRole === "art")) {
+    stageActions = <ReturnToQuotedActions onTransition={onTransition} isPending={isPending} />;
   }
 
   if (canManageAbandonment && abandonableStages.includes(stage)) {
@@ -1258,7 +1263,7 @@ function ArtReviewActions({
     return (
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <Label required>Number of child requests</Label>
+          <Label required>Number of Split Requests</Label>
           <Select value={splitCount} onValueChange={setSplitCount}>
             <SelectTrigger>
               <SelectValue />
@@ -1266,7 +1271,7 @@ function ArtReviewActions({
             <SelectContent>
               {Array.from({ length: 9 }, (_, index) => index + 2).map((count) => (
                 <SelectItem key={count} value={String(count)}>
-                  {count} child ETOs
+                  {count} Split Requests
                 </SelectItem>
               ))}
             </SelectContent>
@@ -1277,7 +1282,7 @@ function ArtReviewActions({
             Creates suffixes <strong>-01</strong> through{" "}
             <strong>-{String(Number(splitCount)).padStart(2, "0")}</strong>.
           </p>
-          <p>Each child starts in ART Review with copied Request Details and independent attachment copies.</p>
+          <p>Each Split Request starts in ART Review with copied Request Details and independent attachment copies.</p>
         </div>
         <div className="flex gap-2">
           <Button
@@ -1979,10 +1984,61 @@ function QuotedActions({ onTransition, isPending }: { onTransition: (d: Transiti
   );
 }
 
+function ReturnToQuotedActions({
+  onTransition,
+  isPending,
+}: {
+  onTransition: (d: TransitionInput) => void;
+  isPending: boolean;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [reason, setReason] = useState("");
+
+  if (!confirming) {
+    return (
+      <Button
+        variant="outline"
+        className="w-full"
+        onClick={() => setConfirming(true)}
+      >
+        Return to Quoted
+      </Button>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <Label required>Reason for Returning to Quoted</Label>
+      <Textarea
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        rows={3}
+      />
+      <div className="flex gap-2">
+        <Button variant="outline" size="sm" onClick={() => setConfirming(false)} className="flex-1">
+          Back
+        </Button>
+        <Button
+          size="sm"
+          className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+          disabled={!reason.trim() || isPending}
+          onClick={() => onTransition({
+            decision: "return-quoted",
+            reason,
+          })}
+        >
+          {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
+          Return to Quoted
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ─── Editable Request Details ────────────────────────────────────────────────
 
 const DISTRIBUTOR_OPTS = ["Yes", "No"] as const;
-const REQUEST_TYPE_OPTS = ["Accessory", "Environmental testing", "Software", "Load Frame", "Retrofit", "Automation"] as const;
+const REQUEST_TYPE_OPTS = ["Accessory", "Environmental testing", "Software", "Load Frame"] as const;
 const MACHINE_TYPE_OPTS = ["ST", "SL", "Impact", "MFI", "HDVT"] as const;
 const CURRENCY_OPTIONS = ["USD", "GBP", "EUR", "CNY"] as const;
 const CALCULATOR_CURRENCY_OPTIONS = ["USD", "GBP"] as const;
@@ -2122,13 +2178,13 @@ function EditableRequestDetails({
                 label="Expected Displacement"
                 value={detailValue(eto.expectedDisplacement, value => formatMeasurement(value, eto.expectedDisplacementUnit ?? "mm"))}
               />
-            <DetailField label="Materials to be Tested" value={eto.materials} fullWidth />
-            <DetailField label="Results Required" value={eto.resultsRequired} fullWidth />
-            <DetailField label="Relevant Standard" value={eto.relevantStandards} fullWidth />
-            <DetailField label="Custom Requests" value={eto.customDetails} fullWidth />
+            <DetailField label="Materials to be Tested" value={eto.materials} />
+            <DetailField label="Results Required" value={eto.resultsRequired} />
+            <DetailField label="Relevant Standard" value={eto.relevantStandards} />
+            <DetailField label="Custom Requests" value={eto.customDetails} />
             <DetailField label="Customer Budget" value={detailValue(eto.budgetRange, value => formatMoney(value, eto.budgetCurrency ?? "USD"))} />
             <DetailField label="Customer Lead Time" value={eto.acceptableLeadTime} />
-            <DetailField label="Similar Parts / Machines" value={eto.similarParts} fullWidth />
+            <DetailField label="Similar Parts / Machines" value={eto.similarParts} />
             <DetailField label="Sales / Submitted By" value={eto.submittedByName ?? ""} />
             <DetailField
               label="Submitted On"
@@ -2137,7 +2193,6 @@ function EditableRequestDetails({
               <DetailField
                 label="Loss Reason"
                 value={eto.stage === "lost" || eto.stage === "closed" ? eto.declineReason : null}
-                fullWidth
                 className={(eto.stage === "lost" || eto.stage === "closed") && eto.declineReason ? "text-red-700 bg-red-50 p-2 rounded" : ""}
               />
           </div>
@@ -2157,7 +2212,9 @@ function EditableRequestDetails({
               <Select {...sel("requestType")}>
                 <SelectTrigger><SelectValue placeholder="Select…" /></SelectTrigger>
                 <SelectContent>
-                  {form.requestType === "Machine" && <SelectItem value="Machine">Machine (legacy)</SelectItem>}
+                  {form.requestType && !(REQUEST_TYPE_OPTS as readonly string[]).includes(form.requestType) && (
+                    <SelectItem value={form.requestType}>{form.requestType} (legacy)</SelectItem>
+                  )}
                   {REQUEST_TYPE_OPTS.map(o => <SelectItem key={o} value={o}>{o}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -2344,9 +2401,9 @@ function EditableEngineeringOutput({
             <DetailField label="Cost Estimate" value={detailValue(output.costEstimate, value => formatMoney(value, output.costEstimateCurrency ?? "USD"))} />
             <DetailField label="Doc Lead Time (weeks)" value={output.docLeadtime} />
             <DetailField label="Risk Score" value={output.riskScore} />
-            <DetailField label="P/N Guidance" value={output.pnGuidance} fullWidth />
-            <DetailField label="Risk Notes" value={output.riskNotes} fullWidth />
-            <DetailField label="Notes" value={output.notes} fullWidth />
+            <DetailField label="P/N Guidance" value={output.pnGuidance} />
+            <DetailField label="Risk Notes" value={output.riskNotes} />
+            <DetailField label="Notes" value={output.notes} />
             {output.estimatedDesignHours && !output.designCost && !output.designLeadTimeWeeks && (
               <p className="text-xs text-slate-500 sm:col-span-2">Design calculations were not recorded for this earlier Engineering review. Its existing result has not been changed.</p>
             )}
@@ -2495,11 +2552,8 @@ function EditableProductionOutput({
             <DetailField label="Assembly Cost" value={detailValue(output.assemblyCost, value => formatMoney(value, output.assemblyCostCurrency ?? "USD"))} />
             <DetailField label="Assembly Lead Time (weeks)" value={output.assemblyLeadTimeWeeks} />
             <DetailField label="Risk Score" value={output.riskScore} />
-            <DetailField label="Risk Notes" value={output.riskNotes} fullWidth />
-            <p className="text-xs text-slate-500 sm:col-span-2 border-t pt-3">Previously recorded production values</p>
-            <DetailField label="Mfg Lead Time (weeks)" value={output.mfgLeadtime} />
-            <DetailField label="Prod Lead Time (weeks)" value={output.prodLeadtime} />
-            <DetailField label="Notes" value={output.notes} fullWidth />
+            <DetailField label="Risk Notes" value={output.riskNotes} />
+            <DetailField label="Notes" value={output.notes} />
             {output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined && output.assemblyCost === null && (
               <p className="text-xs text-slate-500 sm:col-span-2">This previously saved Assembly Time has no calculated estimate. Change the hours and save to calculate it.</p>
             )}
@@ -2530,12 +2584,9 @@ function EditableProductionOutput({
               <Label required={output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined}>Assembly Time (hours)</Label>
               <Input type="number" min="0" step="any" {...f("assemblyTimeHours")} />
             </div>
-            {(output.mfgLeadtime || output.prodLeadtime) && <p className="text-xs text-slate-500 sm:col-span-2 border-t pt-3">Previously recorded production values</p>}
             <div className="sm:col-span-2">
               <RiskScoreFields score={riskScore} notes={riskNotes} onScoreChange={setRiskScore} onNotesChange={setRiskNotes} />
             </div>
-            {output.mfgLeadtime && <div className="space-y-1"><Label>Mfg Lead Time (weeks)</Label><Input {...f("mfgLeadtime")} /></div>}
-            {output.prodLeadtime && <div className="space-y-1"><Label>Prod Lead Time (weeks)</Label><Input {...f("prodLeadtime")} /></div>}
             <div className="space-y-1 sm:col-span-2"><Label>Notes</Label><Textarea rows={2} {...f("notes")} /></div>
           </div>
         )}
@@ -2632,8 +2683,8 @@ function EditableArtFinalOutput({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <DetailField label="Market Price" value={detailValue(output.marketPrice, value => formatMoney(value, output.marketPriceCurrency ?? "USD"))} />
             <DetailField label="Market Lead Time (weeks)" value={output.marketLeadtime} />
-            <DetailField label="Quote Description" value={output.quoteDescription} fullWidth />
-            <DetailField label="Notes" value={output.notes} fullWidth />
+            <DetailField label="Quote Description" value={output.quoteDescription} />
+            <DetailField label="Notes" value={output.notes} />
             {!output.marketPrice && !output.marketLeadtime && !output.quoteDescription && !output.notes && (
               <p className="text-sm text-slate-400 sm:col-span-2">No output recorded yet.</p>
             )}

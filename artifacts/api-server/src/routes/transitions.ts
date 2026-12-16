@@ -12,7 +12,7 @@ import {
   reviewDefaultsId,
   detailChangesTable,
 } from "@workspace/db/schema";
-import { and, eq, asc, desc, sql, isNull } from "drizzle-orm";
+import { and, eq, asc, desc, inArray, sql, isNull } from "drizzle-orm";
 import { requireAuth } from "../middlewares/requireAuth";
 import { SubmitTransitionBody } from "@workspace/api-zod";
 import { validateAndAdvance, type Decision } from "../lib/workflow";
@@ -184,6 +184,7 @@ function validateDecisionFields(
     case "art-final-return-production":
     case "art-final-return-engineering":
     case "quoted-return-art-final":
+    case "return-quoted":
     case "decline":
     case "mark-lost":
     case "mark-abandoned":
@@ -405,9 +406,13 @@ router.post("/", requireAuth, async (req, res, next) => {
           newAssigneeId = body.assigneeId ?? null;
           break;
         }
+        case "art-final-quote":
+        case "return-quoted":
+          // Assign the quoted ETO back to the submitting Sales user for Won/Lost follow-up
+          newAssigneeId = eto.submittedById;
+          break;
         case "engineering-quote-ready":
         case "production-approve":
-        case "art-final-quote":
         case "return-draft":
         case "engineering-return-art":
         case "quoted-return-art-final":
@@ -483,7 +488,9 @@ router.post("/", requireAuth, async (req, res, next) => {
           stickyEngineerUserId: newStickyEngineer,
           declineReason: ["decline", "mark-lost"].includes(body.decision)
             ? (body.reason ?? null)
-            : eto.declineReason,
+            : body.decision === "return-quoted"
+              ? null
+              : eto.declineReason,
           updatedAt: new Date(),
         })
         .where(and(
@@ -636,6 +643,37 @@ router.post("/", requireAuth, async (req, res, next) => {
         .from(usersTable)
         .where(eq(usersTable.role, "art"));
 
+      // For Won/Lost, notify all ART, Engineering, and Production users assigned to / who reviewed this ETO
+      let wonLostEmails: string[] | undefined;
+      if (body.decision === "mark-won" || body.decision === "mark-lost") {
+        const reviewActors = await db
+          .select({ actorId: stageTransitionsTable.actorId })
+          .from(stageTransitionsTable)
+          .where(and(
+            eq(stageTransitionsTable.etoRequestId, id),
+            inArray(stageTransitionsTable.fromStage, [
+              "art-review",
+              "engineering-review",
+              "production-review",
+              "art-final-review",
+            ]),
+          ));
+        const participantIds = [...new Set([
+          updated.stickyEngineerUserId,
+          updated.productionAssigneeId,
+          ...reviewActors.map((row) => row.actorId),
+        ].filter((userId): userId is number => typeof userId === "number"))];
+        if (participantIds.length > 0) {
+          const participants = await db
+            .select({ email: usersTable.email })
+            .from(usersTable)
+            .where(inArray(usersTable.id, participantIds));
+          wonLostEmails = [...new Set(participants.map((u) => u.email).filter(Boolean))];
+        } else {
+          wonLostEmails = [];
+        }
+      }
+
       await sendTransitionEmails({
         etoId: updated.id,
         etoNumber: updated.etoNumber ?? `Draft #${updated.id}`,
@@ -646,6 +684,8 @@ router.post("/", requireAuth, async (req, res, next) => {
         assigneeName: updated.assigneeName,
         prevAssigneeEmail,
         artEmails: artUsers.map((u) => u.email),
+        wonLostEmails,
+        lossReason: body.decision === "mark-lost" ? (body.reason ?? null) : null,
         submitterEmail: updated.submittedByEmail,
         submitterName: updated.submittedByName,
         decision: body.decision,

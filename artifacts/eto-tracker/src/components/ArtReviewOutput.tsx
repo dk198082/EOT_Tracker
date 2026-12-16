@@ -80,8 +80,8 @@ export function ArtReviewOutput({ eto, reviewStepDates, canEdit, onSaved }: {
           <DetailField label="Due Date" value={eto.dueDate ? formatStepDueDate(eto.dueDate) : pendingDate} />
           <DetailField label="Engineering Review Due Date" value={!reviewStepDates.includeEngineering ? "Not included in the accepted schedule" : reviewStepDates.engineering ? formatStepDueDate(reviewStepDates.engineering) : pendingDate} />
           <DetailField label="Production Review Due Date" value={!reviewStepDates.includeProduction ? "Not included in the accepted schedule" : reviewStepDates.production ? formatStepDueDate(reviewStepDates.production) : pendingDate} />
-          <DetailField label="ART Final Review Due Date" value={reviewStepDates.artFinal ? formatStepDueDate(reviewStepDates.artFinal) : pendingDate} fullWidth />
-          <DetailField label="Decline Reason" value={eto.stage === "lost" || eto.stage === "closed" ? null : eto.declineReason} fullWidth />
+          <DetailField label="ART Final Review Due Date" value={reviewStepDates.artFinal ? formatStepDueDate(reviewStepDates.artFinal) : pendingDate} />
+          <DetailField label="Decline Reason" value={eto.stage === "lost" || eto.stage === "closed" ? null : eto.declineReason} />
         </div>
       </CardContent>
     </Card>

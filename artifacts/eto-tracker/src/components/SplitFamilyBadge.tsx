@@ -14,7 +14,7 @@ export function SplitFamilyBadge({
 
   const label = position === 0
     ? "Original split"
-    : `Child ${position}${familyNumber ? ` of ${familyNumber}` : ""}`;
+    : `Split ${position}${familyNumber ? ` of ${familyNumber}` : ""}`;
 
   return (
     <Badge

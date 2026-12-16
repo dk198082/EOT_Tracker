@@ -2,11 +2,12 @@ import { describe, expect, it } from "vitest";
 import { ETO_GRID_COLUMNS, defaultGridPreferences, gridStorageKey, moveGridColumn, normalizeGridPreferences, parseGridPreferences } from "../eto-grid-columns";
 
 describe("User-specific ETO grid preferences", () => {
-  it("keeps the existing 12 visible columns and offers 9 additional fields", () => {
+  it("defaults to the 7 requested columns in order and offers 14 additional fields", () => {
     const defaults = defaultGridPreferences();
-    expect(defaults.order.length - defaults.hidden.length).toBe(12);
+    const visible = defaults.order.filter(id => !defaults.hidden.includes(id));
+    expect(visible).toEqual(["etoNumber", "customerName", "machineType", "stage", "assigneeName", "createdAt", "dueDate"]);
+    expect(defaults.hidden).toHaveLength(14);
     expect(ETO_GRID_COLUMNS).toHaveLength(21);
-    expect(defaults.order.slice(0, 3)).toEqual(["etoNumber", "customerName", "machineType"]);
   });
   it("round-trips custom visibility, order, widths and sorting", () => {
     const value = { ...defaultGridPreferences(), widths: { customerName: 320 }, sort: { column: "customerName", direction: "asc" } };
@@ -48,7 +49,7 @@ describe("User-specific ETO grid preferences", () => {
     const original = defaultGridPreferences();
     const moved = moveGridColumn(original, "customerName", "stage");
     expect(original.order[1]).toBe("customerName");
-    expect(moved.order.indexOf("customerName")).toBe(4);
+    expect(moved.order.indexOf("customerName")).toBe(3);
     expect(moveGridColumn(moved, "customerName", "etoNumber").order[0]).toBe("customerName");
   });
 });

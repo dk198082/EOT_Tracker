@@ -33,6 +33,7 @@ export type Decision =
   | "mark-won"
   | "mark-lost"
   | "quoted-return-art-final"
+  | "return-quoted"
   // ART/SuperUser lifecycle controls
   | "mark-abandoned"
   | "reopen";
@@ -76,11 +77,11 @@ const ALLOWED: Record<EtoStage, Decision[]> = {
     "mark-abandoned",
   ],
   quoted: ["mark-won", "mark-lost", "quoted-return-art-final", "mark-abandoned"],
-  won: [],
+  won: ["return-quoted"],
   declined: [],
-  lost: [],
+  lost: ["return-quoted"],
   abandoned: ["reopen"],
-  closed: [], // legacy-only terminal value
+  closed: ["return-quoted"], // legacy-only lost value
 };
 
 function advance(stage: EtoStage, decision: Decision, options: WorkflowOptions): TransitionResult {
@@ -153,6 +154,12 @@ function advance(stage: EtoStage, decision: Decision, options: WorkflowOptions):
       if (decision === "mark-abandoned") return { toStage: "abandoned", isMoreInfoLoop: false };
       break;
 
+    case "won":
+    case "lost":
+    case "closed":
+      if (decision === "return-quoted") return { toStage: "quoted", isMoreInfoLoop: false };
+      break;
+
     case "abandoned":
       if (decision === "reopen" && options.restoreStage && options.restoreStage !== "abandoned") {
         return { toStage: options.restoreStage, isMoreInfoLoop: false };
@@ -195,6 +202,7 @@ export function validateAndAdvance(
     "mark-won": ["sales", "art"],
     "mark-lost": ["sales", "art"],
     "quoted-return-art-final": ["sales", "art"],
+    "return-quoted": ["sales", "art"],
     "mark-abandoned": ["art"],
     reopen: ["art"],
   };

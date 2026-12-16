@@ -210,6 +210,7 @@ export function transitionDecisionLabel(decision: string, toStage?: string) {
     "art-final-return-production": "Returned to Production",
     "art-final-return-engineering": "Returned to Engineering",
     "quoted-return-art-final": "Returned to ART Final Review",
+    "return-quoted":          "Returned to Quoted",
     // Historical decisions retained so existing audit history stays readable.
     "approve-production":     "Sent to Production",
     "final-approve":          "Sent to Final Review",

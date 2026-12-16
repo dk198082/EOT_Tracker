@@ -40,6 +40,12 @@ router.get("/engineering-output", requireAuth, async (req, res, next) => {
   const id = parseIntParam(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
 
+  const user = res.locals.dbUser as User;
+  if (user.role === "sales") {
+    res.status(403).json({ error: "Engineering output is not available to Sales users" });
+    return;
+  }
+
   try {
     const [row] = await db
       .select()
@@ -211,6 +217,12 @@ router.put("/engineering-output", requireAuth, async (req, res, next) => {
 router.get("/production-output", requireAuth, async (req, res, next) => {
   const id = parseIntParam(req.params.id);
   if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+  const user = res.locals.dbUser as User;
+  if (user.role === "sales") {
+    res.status(403).json({ error: "Production output is not available to Sales users" });
+    return;
+  }
 
   try {
     const [row] = await db
@@ -545,7 +557,12 @@ router.get("/detail-changes", requireAuth, async (req, res, next) => {
       .where(eq(detailChangesTable.etoRequestId, id))
       .orderBy(desc(detailChangesTable.changedAt));
 
-    res.json(rows);
+    const user = res.locals.dbUser as User;
+    res.json(
+      user.role === "sales"
+        ? rows.filter((row) => row.section !== "engineering" && row.section !== "production")
+        : rows,
+    );
   } catch (err) {
     next(err);
   }

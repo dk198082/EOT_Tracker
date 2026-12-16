@@ -135,4 +135,16 @@ describe("configurable workflow sequence", () => {
       'Role "art" is not allowed to make decision "production-return-engineering"',
     );
   });
+
+  it("allows Sales, ART, and SuperUser to return Won or Lost quotes to Quoted", () => {
+    expect(validateAndAdvance("won", "return-quoted", "sales").toStage).toBe("quoted");
+    expect(validateAndAdvance("lost", "return-quoted", "art").toStage).toBe("quoted");
+    expect(validateAndAdvance("closed", "return-quoted", "superuser").toStage).toBe("quoted");
+    expect(() => validateAndAdvance("won", "return-quoted", "engineering")).toThrow(
+      'Role "engineering" is not allowed to make decision "return-quoted"',
+    );
+    expect(() => validateAndAdvance("declined", "return-quoted", "art")).toThrow(
+      'Decision "return-quoted" is not allowed from stage "declined"',
+    );
+  });
 });

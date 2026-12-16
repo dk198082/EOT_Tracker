@@ -40,8 +40,6 @@ const REQUEST_TYPE_OPTIONS = [
   "Environmental testing",
   "Software",
   "Load Frame",
-  "Retrofit",
-  "Automation",
 ] as const;
 
 const MACHINE_TYPE_OPTIONS = ["ST", "SL", "Impact", "MFI", "HDVT", "Other"] as const;

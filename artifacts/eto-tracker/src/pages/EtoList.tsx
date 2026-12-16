@@ -18,6 +18,7 @@ const STAGES = [
   ["art-final-review", "ART Final Review"], ["quoted", "Quoted"], ["won", "Won"],
   ["declined", "Declined"], ["lost", "Lost"], ["abandoned", "Abandoned"],
 ];
+const SYSTEM_TYPES = ["ST", "SL", "Impact", "MFI", "HDVT", "Other"] as const;
 const AUTHORS = [
   ["submittedByName", "Sales", "submittedById"],
   ["artReviewEnteredByName", "ART Review", "artReviewEnteredById"],
@@ -138,6 +139,13 @@ export default function EtoList() {
       onResize: (width: number) => updatePreferences({ ...preferences, widths: { ...preferences.widths, [column.id]: width } }),
       onResetWidth: () => updatePreferences({ ...preferences, widths: { ...preferences.widths, [column.id]: column.width } }),
     };
+    if (column.id === "machineType") return <EtoColumnHeader key={column.id} {...props} active={!!filters.machineType}>
+      <select aria-label="Filter System Type value" className={selectClass} value={filters.machineType ?? ""}
+        onChange={event => filter("machineType").onChange(event.target.value)}>
+        <option value="">All system types</option>
+        {SYSTEM_TYPES.map(value => <option key={value} value={value}>{value}</option>)}
+      </select>
+    </EtoColumnHeader>;
     if (column.id === "stage") return <EtoColumnHeader key={column.id} {...props} active={!!stage || overdue}>
       <select aria-label="Filter Stage value" className={selectClass} value={stage} onChange={event => { setStage(event.target.value); setPage(1); }}>
         {STAGES.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -205,7 +213,7 @@ export default function EtoList() {
         <Button size="sm" variant="outline" onClick={clearFilters}>Show all requests</Button>
       </div>}
       {(splitFamilyId || splitOnly) && <div className="flex items-center justify-between gap-3 rounded border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
-        {splitFamilyId ? personalView ? "Showing matching requests from this split family within your personal report." : "Showing the complete linked split family. Clear this view to filter individual requests." : "Showing requests in split families."}
+        {splitFamilyId ? personalView ? "Showing matching Split Requests within your personal report." : "Showing all linked Split Requests. Clear this view to filter individual requests." : "Showing Split Requests."}
         <Button size="sm" variant="ghost" onClick={clearFilters}><X className="mr-1 h-4 w-4" />Clear view</Button>
       </div>}
       <Card>

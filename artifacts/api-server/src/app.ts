@@ -1,7 +1,6 @@
-
+import path from "path";
+import fs from "fs";
 import express, { type Express } from "express";
-import path from "node:path";
-import fs from "node:fs";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import pinoHttp from "pino-http";
@@ -12,10 +11,10 @@ import { getTrustedOrigins } from "./lib/trustedOrigins";
 
 const app: Express = express();
 
-// Azure reverse proxy configuration.
+// Azure App Service / Container Apps sit behind a reverse proxy; trust the first
+// hop so req.secure, req.ip and cookie "secure" handling behave correctly.
 app.set("trust proxy", 1);
 
-// HTTP request logging.
 app.use(
   pinoHttp({
     logger,
@@ -36,81 +35,52 @@ app.use(
   }),
 );
 
-// CORS configuration.
+// Restrict credentialed CORS to an explicit exact-match allowlist.
+// Never use substring/prefix/wildcard matching with credentials:true — a malicious
+// host that happens to contain a trusted substring would otherwise be allowed.
 const trustedOriginsSet = getTrustedOrigins();
 
 app.use(
   cors({
     credentials: true,
     origin: (origin, callback) => {
+      // Allow requests with no Origin header (same-origin / server-to-server)
+      // and exact members of the allowlist only.
       if (!origin || trustedOriginsSet.has(origin)) {
         callback(null, true);
       } else {
-        callback(null, false);
+        callback(new Error(`CORS: origin '${origin}' is not in the allowed list`));
       }
     },
   }),
 );
-
-// Parse request cookies and bodies.
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-
-// --------------------------------------------------
-// 1. SERVE FRONTEND STATIC FILES
-// --------------------------------------------------
-// Static files must not trigger API session lookups.
-
-const staticDir = process.env.STATIC_DIR;
-
-let indexHtml: string | undefined;
-
-if (staticDir) {
-  indexHtml = path.join(staticDir, "index.html");
-
-  if (!fs.existsSync(indexHtml)) {
-    throw new Error(
-      `STATIC_DIR is set but "${indexHtml}" does not exist. Did the frontend build run?`,
-    );
-  }
-
-  logger.info(
-    { staticDir },
-    "Serving ETO frontend static files",
-  );
-
-  app.use(express.static(staticDir));
-}
-
-// --------------------------------------------------
-// 2. API AUTHENTICATION
-// --------------------------------------------------
-// Session lookup applies only to API requests.
-
-app.use("/api", authMiddleware);
-
-// --------------------------------------------------
-// 3. API ROUTES
-// --------------------------------------------------
+app.use(authMiddleware);
 
 app.use("/api", router);
 
-// Return proper 404 for unknown API routes.
+// Any /api/* path not matched by the router above must 404 as JSON, not fall
+// through to the SPA-fallback below (which would otherwise wrongly return a
+// 200 with index.html for an unknown API route).
 app.use("/api", (_req, res) => {
-  res.status(404).json({
-    error: "Not found",
-  });
+  res.status(404).json({ error: "Not found" });
 });
 
-// --------------------------------------------------
-// 4. FRONTEND SPA FALLBACK
-// --------------------------------------------------
-// React routes are handled by the frontend application.
-
-if (indexHtml) {
+// Single-container Azure deployment: serve the built SPA for everything else.
+// STATIC_DIR is only set in the production container image (see Dockerfile);
+// in local/dev the Vite dev server handles the frontend instead.
+const staticDir = process.env.STATIC_DIR;
+if (staticDir) {
+  const indexHtml = path.join(staticDir, "index.html");
+  if (!fs.existsSync(indexHtml)) {
+    throw new Error(`STATIC_DIR is set but ${indexHtml} does not exist`);
+  }
+  app.use(express.static(staticDir));
+  // Express 5 / path-to-regexp v8 requires a named wildcard parameter.
   app.get("/*splat", (_req, res) => {
-    res.sendFile(indexHtml!);
+    res.sendFile(indexHtml);
   });
 }
 

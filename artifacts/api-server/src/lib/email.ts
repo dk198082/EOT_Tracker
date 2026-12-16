@@ -275,6 +275,10 @@ export interface EtoEmailContext {
   prevAssigneeEmail?: string | null;
   /** Emails of ART team members (for "submitted" notifications). */
   artEmails?: string[];
+  /** Emails of ART, Engineering, and Production users assigned to the ETO (for Won/Lost notifications). */
+  wonLostEmails?: readonly string[];
+  /** Optional loss reason recorded when marking a quote Lost. */
+  lossReason?: string | null;
   /** Email of the original submitter (Sales rep). */
   submitterEmail: string;
   submitterName: string;
@@ -338,6 +342,16 @@ export function buildTransitionEmails(ctx: EtoEmailContext): NotificationEmail[]
        <p><span class="label">Lead Time (weeks):</span> ${esc(output?.leadTime ?? "Not provided")}</p>
        <p><span class="label">Description:</span> ${esc(output?.description ?? "Not provided")}</p>
        <p><span class="label">Notes:</span> ${esc(output?.notes ?? "None").replace(/\r?\n/g, "<br>")}</p>`);
+  }
+  if (ctx.decision === "mark-won" || ctx.decision === "mark-lost") {
+    const outcome = ctx.decision === "mark-won" ? "Won" : "Lost";
+    const quotePart = ctx.quoteNumber ? `Quote ${ctx.quoteNumber} ` : "";
+    add("quote_won_lost", [...(ctx.wonLostEmails ?? [])],
+      `${ctx.etoNumber} — ${quotePart}${outcome}`,
+      `<p>The quote for ETO ${etoTag} has been marked <strong>${esc(outcome)}</strong>.</p>
+       <p><span class="label">Customer:</span> ${esc(ctx.customerName)}</p>
+       <p><span class="label">Quote #:</span> ${esc(ctx.quoteNumber ?? "Not provided")}</p>
+       ${ctx.decision === "mark-lost" && ctx.lossReason ? `<p><span class="label">Loss Reason:</span> ${esc(ctx.lossReason)}</p>` : ""}`);
   }
   // Preserve the older generic notifications, but make them opt-in too.
   if (!messages.length) {
