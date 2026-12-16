@@ -57,6 +57,39 @@ codes in storage and histories, and use the recorded currency for symbols.
 For mixed-currency totals, retain the explicit Multi-Currency label rather than
 inventing a symbol or exchange-rate conversion.
 
+## TOUS and TOUK quote pricing
+
+TOUS formulas use USD; TOUK formulas use GBP and require separately configured
+hourly rates. The manually entered exchange rate is GBP per 1 USD, never the
+inverse. It is a live Admin setting for proposals, not a change to saved output
+currencies or issued quote amounts.
+
+**Why:** The user asked for independent UK formula settings and both proposed
+sales prices, with Generate Quote initialized to the request entity’s currency.
+
+**How to apply:** Keep stored costs in their original currency. The calculator
+has USD and GBP tabs, defaulting to TOUS → USD and TOUK → GBP. Convert all cost
+lines to the selected currency before calculating percentages, so each tab is
+entirely single-currency and displayed lines sum to its sales price. Round
+converted costs and derived lines to whole amounts. This supersedes the
+historical mixed-currency display exception above: never display or prefill an
+unconverted mixed total. Browsing tabs must not change the entity-based quote
+default or independent manual quote overrides.
+
+**Why:** On 2026-11-25 the user found the mixed-currency view confusing and
+requested two complete single-currency calculator tabs linked by the rate.
+
+Calculator cost inputs are restricted to USD and GBP. This includes Procurement
+Cost in the Production completion action and the saved output editor.
+
+**Why:** The user found an existing EUR procurement cost prevented the
+single-currency views from calculating and requested USD/GBP-only inputs.
+
+**How to apply:** Reject unsupported new currencies on both UI and API paths.
+Historical unsupported amounts must remain readable; require an explicit
+corrected amount and supported currency rather than silently relabeling them
+or inventing an exchange rate for EUR/CNY.
+
 Reject an entire decimal-entry attempt rather than dropping its separator.
 
 **Why:** Browser verification showed that blocking only the decimal point can

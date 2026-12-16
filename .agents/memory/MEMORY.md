@@ -12,12 +12,15 @@
 - [Scoped package installation](scoped-package-installation.md) — package installer targets the workspace root and rejects filter flags; avoid relying on it for scoped monorepo additions.
 - [Review risk semantics](review-risk.md) — score required for saves/completion; High needs a dedicated explanation; historical null is not Low risk.
 - [Required field markers](required-field-markers.md) — every required input needs a red asterisk, including conditional requirements.
+- [Stable read-only details](read-only-layout.md) — keep optional fields visible as N/A when blank; do not persist placeholders or hide valid zero values.
 - [ETO due dates](eto-due-dates.md) — deadline starts at ART acceptance; count only included reviews plus ART Final Review; returns do not reset it.
 - [Pricing and money rules](price-calculator.md) — whole-number money throughout; independent ETO percentages; additive margin; mixed-currency totals labeled, never converted.
 - [Request Details permissions](request-details-permissions.md) — only ART and SuperUser may edit existing details; ownership grants no exception.
 - [ETO numbering policy](eto-numbering.md) — new drafts remain unnumbered until first submission to ART; never clear or renumber previously assigned numbers.
 - [PostgreSQL catalog arrays](postgres-catalog-arrays.md) — cast catalog identifiers to text inside ARRAY queries; node-postgres does not parse name[] as JavaScript arrays.
+- [Correlated SQL qualification](correlated-sql-qualification.md) — Drizzle single-table SELECTs may strip outer Column qualifiers inside subqueries; qualify outer references explicitly.
 - [Shared dataset policy](shared-dataset-policy.md) — reconcile into one crm.eto_* dataset; no separate permanent production table set.
 - [Shared cutover clients](shared-cutover-clients.md) — never refresh an old open form into a new remapped identity; reject it and require reopening the intended record.
 - [Portal color safety](portal-color-safety.md) — verify computed popup colors; semantic theme utilities can render transparent until the shared palette is repaired.
 - [Email notification policy](email-notification-policy.md) — recipient rules, independent off-by-default switches, event-grouped audit and Graph acceptance semantics.
+- [Personal work history](personal-work-history.md) — personal involvement is not the latest output author; legacy name-only assignments are not reliable identity evidence.

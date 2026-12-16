@@ -196,3 +196,17 @@ mtime_ms = 1791445007966
 storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e0c45f17-4b90-4c68-91cf-3557616ef01d/0305ef1e-4d59-4de8-9d31-3bb9857a1275/75dd69a4-4ce2-4d73-8661-ef3b567c651e"
 storage_version_token = "1791445067144156"
 content_type = "text/html"
+
+[[outputs]]
+id = "jX_AKAtVuDYZn2-Td1AbG"
+uri = "file://reports/eto-email-notification-examples.pdf"
+type = "pdf"
+title = "ETO Tracker — Email Notification Examples"
+description = "11-page PDF with rendered sample outputs for all 10 email notification options in the ETO request flow."
+logical_id = "276254e7-4a0a-4cbb-a2ab-0140c61a5a5e"
+content_hash = "sha256:e0a226fec7d95846f0602a2e94ce27838cd1db60572a2193f7a61d5da685f44f"
+size = 167652
+mtime_ms = 1796834462704
+storage_uri = "gcs://replit-rams-assets-kirk/rams/assets/repl:e0c45f17-4b90-4c68-91cf-3557616ef01d/276254e7-4a0a-4cbb-a2ab-0140c61a5a5e/3980f358-e993-4d33-92a1-f9c4e249bb24"
+storage_version_token = "1796834471782633"
+content_type = "application/pdf"
