@@ -96,6 +96,9 @@ export function getMergeContracts(): Contract[] {
       ],
     };
   });
-  if (contracts.length !== 18) throw new Error("App table inventory changed; review the merge contract");
+  // if (contracts.length !== 18) throw new Error("App table inventory changed; review the merge contract");
+  if (contracts.length !== 20) {
+  throw new Error("App table inventory changed; review the merge contract");
+  }
   return contracts;
 }
