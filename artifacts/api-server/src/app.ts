@@ -49,7 +49,7 @@ app.use(
       if (!origin || trustedOriginsSet.has(origin)) {
         callback(null, true);
       } else {
-        callback(new Error(`CORS: origin '${origin}' is not in the allowed list`));
+        callback(null, false);
       }
     },
   }),
@@ -64,13 +64,24 @@ app.use((req, res, next) => (isFileUpload(req) ? next() : jsonParser(req, res, n
 app.use((req, res, next) => (isFileUpload(req) ? next() : formParser(req, res, next)));
 app.use(authMiddleware);
 
+// --------------------------------------------------
+// 2. API AUTHENTICATION
+// --------------------------------------------------
+// Session lookup applies only to API requests.
+
+app.use("/api", authMiddleware);
+
+// --------------------------------------------------
+// 3. API ROUTES
+// --------------------------------------------------
+
 app.use("/api", router);
 
-// Any /api/* path not matched by the router above must 404 as JSON, not fall
-// through to the SPA-fallback below (which would otherwise wrongly return a
-// 200 with index.html for an unknown API route).
+// Return proper 404 for unknown API routes.
 app.use("/api", (_req, res) => {
-  res.status(404).json({ error: "Not found" });
+  res.status(404).json({
+    error: "Not found",
+  });
 });
 
 // Single-container Azure deployment: serve the built SPA for everything else.
@@ -83,10 +94,17 @@ if (staticDir) {
     throw new Error(`STATIC_DIR is set but ${indexHtml} does not exist`);
   }
   app.use(express.static(staticDir));
-  // Express 5 / path-to-regexp v8 requires a named wildcard parameter.
-  app.get("/*splat", (_req, res) => {
-    res.sendFile(indexHtml);
-  });
+      // --------------------------------------------------
+    // 4. FRONTEND SPA FALLBACK
+    // --------------------------------------------------
+    // React routes are handled by the frontend application.
+
+    if (indexHtml) {
+      app.get("/*splat", (_req, res) => {
+        res.sendFile(indexHtml!);
+      });
+    }
+
 }
 
 export default app;
