@@ -12,7 +12,8 @@ interface AuthState {
   user: AuthUser | null;
   isLoading: boolean;
   isAuthenticated: boolean;
-  login: () => void;
+  /** returnTo: where to come back after sign-in (a path on this app). Default: the home page. */
+  login: (returnTo?: string) => void;
   logout: () => void;
 }
 
@@ -50,8 +51,9 @@ export function useAuth(): AuthState {
     };
   }, []);
 
-  const login = useCallback(() => {
-    const loginUrl = `/api/login?returnTo=${encodeURIComponent(getBasePath())}`;
+  const login = useCallback((returnTo?: string) => {
+    const target = typeof returnTo === "string" && /^\/(?![/\\])/.test(returnTo) ? returnTo : getBasePath();
+    const loginUrl = `/api/login?returnTo=${encodeURIComponent(target)}`;
     const isEmbedded = window.top !== window.self;
 
     if (isEmbedded) {

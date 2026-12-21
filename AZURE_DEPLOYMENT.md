@@ -1,276 +1,140 @@
-# Deploying ETO Tracker to Azure
+# ETO Tracker: Azure deployment notes (21 December 2026)
 
-The app is a pnpm workspace with two deployable pieces:
+This replaces the 16 December `AZURE_DEPLOYMENT.md`. It compares that package
+(ETO-Tracker-azure-ready-16122026, built on Replit commit `7342ff8`, 15 Dec) with the current Replit app
+(commit `64b8df5`, 21 Dec), lists what is new, what was changed to make the app publishable on Azure,
+what you must set in Azure, and what is still broken or worth changing.
 
-- `artifacts/api-server` — Express 5 API (Microsoft Entra ID login, Drizzle ORM
-  against a shared Azure Postgres database, email via Microsoft Graph,
-  attachment OCR).
-- `artifacts/eto-tracker` — the Vite/React frontend.
-
-They are shipped as **one container**: the API server also serves the built
-frontend as static files, so the whole app runs as a single Azure App Service
-(Web App for Containers) or Container Apps instance on one origin. That keeps
-the session cookie same-site and avoids a second Azure resource.
+**Unlike earlier rounds, the Azure files are now part of the Replit project** (`Dockerfile`,
+`.dockerignore`, `deploy/`, the `app.ts` and `trustedOrigins.ts` changes). They are no longer lost on the
+next export, so they don't need re-applying each time.
 
 ---
 
-## ⚠️ Known blocker: file attachments will not work on Azure (not fixed — by your choice)
+## 1. New since the 16 December package (8 commits, all in Replit)
 
-Unchanged from the last round, and still **not touched** per your decision to
-document only, no code change. Read this before you deploy — uploads,
-downloads, and OCR on attachments will fail at runtime until you act on it.
+| # | Change | Files | Effect on Azure |
+|---|---|---|---|
+| **N1** | **Sales Configurator integration: create and submit ETO requests server to server.** The Sales Configurator sends the New ETO Request form here with a shared key; the request is created for the Sales user (by email), numbered and moved to ART review, as if the user had submitted it. | `routes/integrations.ts`, `lib/quote-configurator-integration.ts`, `lib/eto-form-options.ts` | Needs `QUOTE_CONFIGURATOR_API_KEY`. |
+| **N2** | **Read door for the Sales Configurator's ETO Requests pages** (list, detail, comments, history, attachments), read-only, with the Sales view of the user found by email. | `routes/integrations.ts`, `middlewares/requireAuth.ts` (accepts the user only after the key check) | Same key. |
+| **N3** | **Sign-in return path:** links opened from the Sales Configurator (`?source=quote-configurator`) come back to the same page after sign-in; `/\host` is now refused as a return path (it was an open-redirect gap). | `routes/auth.ts`, `eto-tracker/src/App.tsx`, `lib/replit-auth-web/src/use-auth.ts` | None. |
+| **N4** | **Attachments in Azure Blob Storage only.** Upload goes through this server (`PUT /api/storage/uploads/<id>`), checked to have arrived before it is saved; open/download use a 5-minute signed link (`/file`), which also works for Sales Configurator users; preview, delete, split copy and text search read Blob. | `lib/blobStorage.ts` (new), `routes/storage.ts`, `routes/attachments.ts`, `routes/eto-requests.ts`, `routes/index.ts`, `lib/attachmentTextExtractor.ts`, `lib/pendingUploads.ts`, `app.ts` | Needs the `AZURE_STORAGE_*` settings. Removes the Replit storage service, which does not exist on Azure. |
+| **N5** | **`@google-cloud/storage` and `google-auth-library` removed**; `@azure/storage-blob` and `@azure/identity` added. `lib/objectStorage.ts` and `lib/objectAcl.ts` deleted. | `package.json`, `pnpm-lock.yaml` | Fewer packages in the image. |
+| **N6** | **One-time copy of old Replit files to Blob** (already run in Replit: 2 copied, 4 were missing, see section 5). | `scripts/copyAttachmentsToBlob.ts`, `scripts/replitStorageReader.ts` | Replit only; never runs on Azure. |
+| **N7** | **`app.ts` Azure changes now kept in Replit:** trust the Azure proxy, unknown `/api` paths answer JSON 404, serve the built web app when `STATIC_DIR` is set. | `app.ts` | Needed for the single container. |
 
-**What's broken:** `artifacts/api-server/src/lib/objectStorage.ts` is hardcoded
-to talk to a sidecar at `http://127.0.0.1:1106` that only exists inside
-Replit's own infrastructure. It uses that sidecar to mint short‑lived Google
-Cloud Storage "Workload Identity Federation" credentials and to sign
-upload/download URLs. On Azure there is no such sidecar — every attachment
-upload or download will fail with an error that literally says *"make sure
-you're running on Replit."*
-
-**What this affects:** the attachment upload/download endpoints in
-`artifacts/api-server/src/routes/storage.ts`, and the OCR indexing job
-(`runAttachmentIndexing`, via `node-cron`) which reads those files.
-
-**What everything else does NOT depend on this:** login, the ETO request
-workflow, comments, stage transitions, email notifications, and the
-database all work independently of object storage.
-
-**Your options, if/when you want this fixed** (not done here — needs a
-decision and credentials only you can provide):
-
-1. **Migrate to Azure Blob Storage** — fits an Azure deployment most
-   naturally, but is a real code change (new SDK, new signing logic,
-   updated `routes/storage.ts` checks).
-2. **Keep Google Cloud Storage, with a real service account key** — smaller
-   code change, but keeps you on a second cloud provider for storage.
-
-Tell me which path and I'll make the change.
+Business logic from the 16 December round (ETO-NNNN numbering, Return to Quoted, Won/Lost emails,
+Sales not seeing Engineering/Production output, "Split Request" wording) is unchanged.
 
 ---
 
-## Required environment variables
+## 2. Changed in this package to make it publishable
 
-### Microsoft Entra ID (login and, as of this round, email)
+| # | Change | Why |
+|---|---|---|
+| **C1** | **`Dockerfile` installs the packages the server bundle leaves out** (`@azure/storage-blob`, `@azure/identity`, `officeparser`, `tesseract.js`) through `deploy/docker-runtime-deps.mjs`, pinned to the versions in the lockfile. | **The 16 December image could not start:** it copied only `dist/`, so `node dist/index.mjs` stopped with `ERR_MODULE_NOT_FOUND`. Its boot test was run in the project folder, where the packages exist, so it did not show this. |
+| **C2** | **`tesseract.js` named explicitly** for the image. | Text search of picture attachments runs `node -e "import Tesseract from 'tesseract.js'"` in a child process, which the bundle does not show; without it, picture text search fails in the container. |
+| **C3** | `Dockerfile` pins **pnpm 10.28.0** (same as Replit). | `corepack enable` alone picks whatever pnpm it ships with, which may read the lockfile differently. |
+| **C4** | **`lib/trustedOrigins.ts`: `APP_PUBLIC_ORIGIN`** added to the allowed origins (from the 16 December package; missing in Replit until now). | On Azure the Replit domains are empty, so without it credentialed requests from the app's own address are refused. |
+| **C5** | `.dockerignore` (same as 16 December). | Smaller, faster builds. |
+| **C6** | **Test fixes** (tests only, no app code): `eto-numbering.integration.test.ts` now expects `ETO-NNNN`; `users-role.integration.test.ts` mocks `requireAuthAllowNone` too; `auth-callback.integration.test.ts` stubs the request logger and lets the Admin Console check pass. | These were the 3 open test bugs flagged on 16 December. |
 
-| Variable | Notes |
-|---|---|
-| `CLIENT_ID` | Entra App Registration's Application (client) ID |
-| `CLIENT_SECRET` | Entra App Registration client secret |
-| `TENANT_ID` (or `ENTRA_TENANT_ID` / `AZURE_TENANT_ID`) | Entra tenant ID. Login code checks `ENTRA_TENANT_ID ?? TENANT_ID ?? AZURE_TENANT_ID`; email code checks `ENTRA_TENANT_ID ?? TENANT_ID ?? AZURE_TENANT_ID` as well — same precedence, keep them consistent. |
-
-**New in this round: the app now also uses this same App Registration to send
-email via Microsoft Graph** (previously it used Resend — see "New changes"
-below). That means the App Registration needs an **application permission**
-it may not have yet: **`Mail.Send`** (admin-consented), so it can send mail
-as the mailbox in `GRAPH_SENDER_EMAIL` below.
-
-Make sure the App Registration's redirect URI includes
-`https://<your-app>.azurewebsites.net/api/auth/callback` (or your Container
-Apps domain). The app discovers OIDC endpoints itself at runtime — no
-separate issuer URL setting.
-
-### Email via Microsoft Graph (replaces the old Resend integration)
-
-| Variable | Notes |
-|---|---|
-| `GRAPH_SENDER_EMAIL` | mailbox address the app sends as; needs `Mail.Send` permission on the App Registration above |
-| `APP_BASE_URL` | **must** be an `https://` URL identifying the published app (used to build links in emails). Email sending throws if this is missing or not HTTPS. |
-
-If `CLIENT_ID`/`CLIENT_SECRET`/a tenant ID/`GRAPH_SENDER_EMAIL` aren't all
-set, email sending is disabled with a logged warning — not fatal, same
-graceful-degradation pattern as before.
-
-`RESEND_API_KEY`/`RESEND_FROM` are **gone** — the `resend` package was
-removed from `package.json` in this update. If you had those set as App
-Settings from a previous deployment, they're now unused and can be removed.
-
-### Shared Azure Postgres "CRM" database (this app's primary datastore)
-
-Unchanged: ETO Tracker's primary database is the shared Azure Postgres
-instance used by the other apps in this family, targeting database
-`d365crm`, schema `crm`.
-
-| Variable | Notes |
-|---|---|
-| `AZURE_PG_HOST` | Postgres server hostname |
-| `AZURE_PG_PORT` | usually `5432` |
-| `AZURE_PG_DATABASE` | **must be** `d365crm` — the app refuses to start against anything else |
-| `AZURE_PG_SCHEMA` | **must be** `crm` |
-| `AZURE_PG_SP_USER` | service principal / DB user |
-| `AZURE_PG_PASSWORD` | |
-| `AZURE_PG_SSLMODE` | e.g. `require` for Azure Database for PostgreSQL |
-
-Before first boot (or after this update, to add the one new table — see
-below), push the schema:
-
-```bash
-cd lib/db
-pnpm push            # drizzle-kit push --config ./drizzle.config.ts
-# if it reports a conflict and you're sure it's safe:
-pnpm push-force
-```
-
-There's also a `lib/db/migrations/` folder with generated SQL snapshots
-(including a new `20261105_email_delivery_events.sql` from this round) — this
-is reference/history only; the app's actual deploy path is still
-`drizzle-kit push`, not `drizzle-kit migrate`.
-
-`verifyEtoDatabase()` still fails fast on boot if the database is
-misconfigured, unwritable, or missing expected tables/columns.
-
-### Admin Console entitlement check (Data Admin Suite)
-
-Unchanged.
-
-| Variable | Notes |
-|---|---|
-| `ADMIN_CONSOLE_URL` | base URL of your Data Admin Suite deployment |
-| `ADMIN_CONSOLE_API_KEY` | sent as `X-API-Key` |
-| `ADMIN_CONSOLE_APP_NAME` | **required** — easy to miss |
-
-### Optional: cross-origin support
-
-| Variable | Notes |
-|---|---|
-| `CORS_ORIGIN` | comma-separated allowed origins. **Not needed** for the default single-container deployment described here — only set this if you deploy the frontend on its own origin, separate from the API. |
-
-### Platform
-
-| Variable | Notes |
-|---|---|
-| `PORT` | App Service/Container Apps typically injects this |
-| `NODE_ENV` | set to `production` |
-| `STATIC_DIR` | set by the Dockerfile to the built frontend's path |
+Not taken from the 16 December package: the `.gitignore` `.config/` line (Replit uses that folder; it does
+not affect Azure) and the empty `artifacts/api-server/scripts` folder.
 
 ---
 
-## New changes in this round
+## 3. What you must set in Azure
 
-This export picked up real feature work done since the last Azure pass
-(email notifications moved from Resend to Microsoft Graph, plus a delivery
-audit trail) — my Azure scaffolding from before had been stripped by that
-re-export (expected: a fresh Replit export doesn't carry forward code added
-outside Replit), so it's reapplied here along with updates for what changed.
+Container: listens on **port 24972** (`EXPOSE 24972`). On App Service set `WEBSITES_PORT=24972`; on
+Container Apps set the target port to 24972. `NODE_ENV=production` and `STATIC_DIR=/app/public` are set
+in the image.
 
-### Reapplied (same as before, no functional change from last round)
+**Run exactly one instance (min = max = 1 replica)** until the points in section 4 (S2) are changed.
 
-- `artifacts/api-server/src/app.ts` — `trust proxy`, `STATIC_DIR`-gated
-  static/SPA-fallback serving.
-- `artifacts/api-server/src/lib/trustedOrigins.ts` — optional `CORS_ORIGIN`.
-- `Dockerfile`, `.dockerignore` — unchanged; no new workspace packages were
-  added, so the existing build steps still apply as-is.
-- `.gitignore` — `.config/` entry.
-- Two of the three test fixes from last round (`requireAuthAllowNone` missing
-  from two mocks; `req.log` stub + error-handler arity in
-  `auth-callback.integration.test.ts`) — all three bugs had resurfaced in
-  this export and are fixed again, identically to before.
+| Setting | Value | If missing |
+|---|---|---|
+| `APP_PUBLIC_ORIGIN` | This app's Azure address, e.g. `https://eto-tracker.azurewebsites.net` | Browser requests refused (CORS) |
+| `APP_BASE_URL` | Same address (must be HTTPS); used in email links | Emails with links fail |
+| `SESSION_SECRET` | Long random string; also signs attachment links | Sign-in and attachment links fail |
+| `ENTRA_TENANT_ID` (or `AZURE_TENANT_ID` / `TENANT_ID`), `CLIENT_ID`, `CLIENT_SECRET` | App Registration values | No sign-in, no emails |
+| `GRAPH_SENDER_EMAIL` | Mailbox emails are sent from | Emails off (logged, no crash) |
+| `ADMIN_CONSOLE_URL` (HTTPS), `ADMIN_CONSOLE_API_KEY`, `ADMIN_CONSOLE_APP_NAME` | App name **exactly** as registered in the Admin Console | **Every sign-in answers 503** |
+| `AZURE_PG_HOST`, `AZURE_PG_PORT`, `AZURE_PG_DATABASE` (`d365crm`), `AZURE_PG_SCHEMA` (`crm`), `AZURE_PG_SP_USER`, `AZURE_PG_PASSWORD`, `AZURE_PG_SSLMODE` | The app's only database | App does not start |
+| `AZURE_STORAGE_ACCOUNT_NAME`, `AZURE_STORAGE_CONTAINER_NAME`, `AZURE_STORAGE_TENANT_ID`, `AZURE_STORAGE_CLIENT_ID`, `AZURE_STORAGE_CLIENT_SECRET`, `AZURE_STORAGE_BLOB_ENDPOINT` (`.blob.core.windows.net`) | Same values as in Replit | Uploads answer "File storage is not set up" |
+| `QUOTE_CONFIGURATOR_API_KEY` | ≥ 32 characters; **same value** as the Sales Configurator's `ETO_APP_API_KEY` | Sales Configurator cannot create or read ETO requests |
+| `LOG_LEVEL` | Optional (`info`) | |
 
-### New this round, because of the Resend → Microsoft Graph migration
+**Not used on Azure:** `DATABASE_URL`, `PRIVATE_OBJECT_DIR`, `REPLIT_DEV_DOMAIN`, `REPLIT_DOMAINS`.
 
-- **`GRAPH_SENDER_EMAIL`** and **`APP_BASE_URL`** are new required env vars
-  for email (see table above). `RESEND_API_KEY`/`RESEND_FROM` no longer
-  apply.
-- **Your Entra App Registration needs the `Mail.Send` application permission,
-  admin-consented**, for the mailbox in `GRAPH_SENDER_EMAIL`. Without it,
-  email sending will fail at the Graph API call (logged, non-fatal — the app
-  degrades gracefully, same as a missing config).
-- A new table, `eto_email_delivery_events`, was added to record a durable
-  audit trail of every notification batch sent (who, what, delivery status
-  per recipient). Covered by the `pnpm push` above.
-- No code changes were needed for this migration to work on Azure — Graph
-  auth reuses the same Entra credentials as login, which is actually simpler
-  than the old Resend setup (one less third-party API key to manage).
+**Elsewhere:**
+- **Entra App Registration:** add redirect URI `https://<ETO Azure address>/api/auth/callback`, and the
+  address itself as a front-channel / post-logout URI.
+- **Sales Configurator:** set `ETO_APP_URL` to the ETO Azure address (it defaults to the Replit address).
+- **Storage account:** the App Registration in `AZURE_STORAGE_CLIENT_ID` needs *Storage Blob Data
+  Contributor* (already working in Replit).
+- **Outbound network** from the container: `login.microsoftonline.com`, `graph.microsoft.com`, the Admin
+  Console, the PostgreSQL server, the storage account, and `cdn.jsdelivr.net` (picture text search
+  downloads its English language file once per start; see S3).
+- **Database:** nothing to migrate; it is the same `d365crm` database Replit uses. **Do not run
+  `drizzle-kit push`/`push-force` against it** from Azure or a build step.
 
 ---
 
-## Flagged but intentionally NOT fixed — needs your decision
+## 4. Broken code and suggestions (not changed here)
 
-**Stale table-count guard in `artifacts/api-server/src/lib/shared-merge/contracts.ts`**
-is now even more out of date. `getMergeContracts()` throws unless the app has
-exactly **18** tables. The app now has **20** (two new tables since that
-check was last updated: `eto_email_notification_settings`, added before the
-last round, and `eto_email_delivery_events`, added in this round). This
-causes dozens of test failures in `shared-merge.test.ts` and
-`shared-archive.integration.test.ts`.
+**B1. Shared-merge guard still counts 18 tables; there are 20.** `lib/shared-merge/contracts.ts` line 99.
+The two tables added since the guard was written are `crm.eto_email_notification_settings` (29 Oct) and
+`crm.eto_email_delivery_events` (5 Nov). It only affects the offline merge tooling and its tests (30 of the
+31 remaining test failures, plus the `shared-archive` test file); **the running app is not affected**.
+Fix: decide how those two tables are merged (probably like the other settings / history tables), then
+change 18 to 20. I did not change it because the guard exists to force that review.
 
-As before, I did **not** bump the number, because this check exists
-specifically to force a human decision about how each new table should merge
-across environments — not just a count (the file's `SINGLETONS` and
-`NEW_PRICING_TABLES` sets may need one or both new tables added). Two tables
-are now pending this review, not one; worth prioritizing before this drifts
-further.
+**S1. One-time start-up jobs tied to one person.** `lib/etoSubmitterImport.ts` and `lib/roleImport.ts`
+contain `jseidler@tiniusolsen.com`. They run on production starts while there is no shared-archive epoch
+and log "One-time ETO submitter reassignment failed" when that user is not found. Remove them once you
+confirm they have done their job.
 
----
+**S2. Keep one instance, or change two things first.**
+- Upload permissions (`lib/pendingUploads.ts`) are kept **in memory**. With two instances, a file
+  requested on one and sent to the other is refused, and a restart between "attach" and "save" loses the
+  upload (the user attaches again). Moving them to a small database table would remove this.
+- The **08:00 UTC reminder job and the start-up reminder sweep** run in every instance, so two instances
+  could send reminders twice.
 
-## Suggestions (non-blocking)
+**S3. Picture text search downloads its language file from the internet.** If outbound access to
+`cdn.jsdelivr.net` is blocked, searching text inside picture attachments fails (logged, the attachment
+still works). To make it independent: add `@tesseract.js-data/eng` and point `langPath` at it.
 
-Carried forward from last round (still true):
+**S4. Four old attachments have no file** (ETO-0001 and ETO-0002, the TUKE / TQO-16778 documents, added
+12 Nov). They were already missing in Replit storage and cannot be copied. Re-attach them from the
+originals, then delete the old entries.
 
-- `http-proxy-middleware` dependency is unused — safe to remove.
-- `node-cron` jobs (`runReminders`, `runAttachmentIndexing`) run
-  per-instance; fine at 1 instance, worth a distributed lock if you scale out.
-- `tesseract.js` downloads its WASM core + language data over the network at
-  runtime unless cached — re-downloads on every cold start on Azure's
-  ephemeral storage.
-- No custom production error-handling middleware in `app.ts`/`index.ts` — an
-  uncaught error falls through to Express's bare default handler. Not a bug,
-  but a friendlier 500 handler would be nicer in production.
-
----
-
-## Files that need renaming
-
-None.
+**S5. Sign-in builds its return address from the `X-Forwarded-Host` / `Host` headers** (`routes/auth.ts`
+`getOrigin`). Azure App Service and Container Apps pass the public host, so this works; if you put Front Door
+or a custom domain in front, make sure it forwards the public host, or sign-in will return to the wrong
+address (Entra will refuse an unregistered one).
 
 ---
 
-## Validation performed this round
+## 5. Verified
 
-- `pnpm -r --if-present run test` — full suite. Found and fixed the same 3
-  test bugs as last round (they'd resurfaced in this export). Found 2
-  additional test "failures" that are **not bugs**:
-  - `email-delivery-history.integration.test.ts` needs an existing row in
-    `crm.eto_requests` to run against — same pattern as other
-    `.integration.test.ts` files needing real seed data, not something to
-    fix here.
-  - `email-notifications.test.ts`'s Graph token-refresh test initially
-    appeared to fail in my sandbox, but that was **my own test-environment
-    pollution** (a `TENANT_ID` shell variable I'd set for an unrelated check
-    took precedence over the test's env stub, due to the same
-    `ENTRA_TENANT_ID ?? TENANT_ID ?? AZURE_TENANT_ID` precedence used in
-    production code) — not a bug in the app or the test. Confirmed by
-    re-running with a clean environment: passes.
-  - All remaining failures are the known stale-merge-contract-count issue
-    (now worse: 20 tables vs. a hardcoded 18) and the Admin-Console-dependent
-    `auth-callback.integration.test.ts` (needs a real Admin Console; 503
-    without one, by design).
-- Pushed the Drizzle schema to a local Postgres standing in for Azure
-  Postgres — confirmed all **20** tables (one more than last round) create
-  successfully.
-- Rebuilt both workspaces and re-ran the full boot-test checklist against the
-  compiled server, now with `GRAPH_SENDER_EMAIL`/`APP_BASE_URL` set too:
-  - `GET /` → 200, deep route → 200 (SPA fallback)
-  - `GET /api/auth/user` (no session) → `{"user":null}`
-  - unknown `/api/*` → 404
-  - unauthenticated `/api/users/me` → 401
-  - `GET /api/login` → 500, same as last round — expected with a fake
-    `TENANT_ID` against the real Entra discovery endpoint; nothing to fix.
+- **Container build, step by step** (same commands and files as the Dockerfile after `.dockerignore`, pnpm
+  10.28.0): install with the frozen lockfile, typecheck, web build, server build, runtime packages. Docker
+  itself was not available here.
+- **Assembled image started** with `STATIC_DIR` and `APP_PUBLIC_ORIGIN`: `/` 200, `/eto-requests/123` 200,
+  `/api/healthz` 200, `/api/eto-requests` 401, unknown `/api` path 404, CORS allows the Azure address,
+  an attachment read from Blob through the Sales Configurator read door 200 (300,000 bytes).
+- `tesseract.js` loads inside the image (it fails without C2).
+- **Tests:** 627 pass, 31 fail (all from B1). Before this package: 623 pass, 34 fail; the 3 fixed are the
+  test bugs in C6. Nothing newly failing.
 
----
+## 6. Files in this package
 
-## Deploy steps summary
-
-1. Create an Azure Database for PostgreSQL (or point at the existing shared
-   one) and run `pnpm push` from `lib/db` to create/update the `crm.eto_*`
-   tables (20 as of this version).
-2. Register (or reuse) an Entra App Registration; add the `Mail.Send`
-   application permission (admin-consented) in addition to login scopes; add
-   the Azure redirect URI.
-3. Build and push the image: `docker build -t <registry>/eto-tracker:latest .`
-4. Deploy to Azure App Service (Web App for Containers) or Container Apps,
-   setting all the environment variables above as App Settings/secrets —
-   including the new `GRAPH_SENDER_EMAIL`/`APP_BASE_URL`, and removing any
-   old `RESEND_*` settings from a prior deployment.
-5. Decide on and (separately) implement one of the two object-storage options
-   above before relying on file attachments in production.
+New: `Dockerfile`, `.dockerignore`, `deploy/docker-runtime-deps.mjs`, `AZURE_DEPLOYMENT.md`,
+`APPLY-AZURE-DEPLOYMENT.md`.
+Changed: `artifacts/api-server/src/lib/trustedOrigins.ts`,
+`artifacts/api-server/src/routes/__tests__/eto-numbering.integration.test.ts`,
+`artifacts/api-server/src/routes/__tests__/users-role.integration.test.ts`,
+`artifacts/api-server/src/routes/__tests__/auth-callback.integration.test.ts`.
+Removed: `AZURE-BUILD-FIX.md` (replaced by this file).
