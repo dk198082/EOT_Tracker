@@ -38,7 +38,7 @@ beforeEach(() => {
 describe("Admin email notification switches", () => {
   it("starts all switches off and persists each choice independently", async () => {
     const initial = await request(app).get("/admin/email-notifications").expect(200);
-    expect(initial.body.notifications).toHaveLength(10);
+    expect(initial.body.notifications).toHaveLength(11);
     expect(initial.body.notifications.every((item: any) => item.enabled === false)).toBe(true);
     await request(app).put("/admin/email-notifications/art_submission").send({ enabled: true }).expect(200);
     const refreshed = await request(app).get("/admin/email-notifications").expect(200);
@@ -79,6 +79,17 @@ describe("Admin email notification switches", () => {
     updateAll.mockRejectedValueOnce(new Error("Storage unavailable"));
     await request(app).put("/admin/email-notifications").send({ enabled: true }).expect(500);
     expect(enabled).toEqual({});
+  });
+  it("places Quote won/loss between Quote generated and Inactivity reminders", async () => {
+    role = "admin";
+    const response = await request(app).get("/admin/email-notifications").expect(200);
+    const types = response.body.notifications.map((item: { type: string }) => item.type);
+    const quoteIdx = types.indexOf("quote_generated");
+    const wonLostIdx = types.indexOf("quote_won_lost");
+    const reminderIdx = types.indexOf("inactivity_reminder");
+    expect(quoteIdx).toBeGreaterThanOrEqual(0);
+    expect(wonLostIdx).toBe(quoteIdx + 1);
+    expect(reminderIdx).toBe(wonLostIdx + 1);
   });
   it("allows SuperUsers and surfaces persistence errors rather than pretending to save", async () => {
     role = "superuser";

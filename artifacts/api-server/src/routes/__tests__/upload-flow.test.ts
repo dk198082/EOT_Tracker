@@ -5,10 +5,10 @@
  * exactly what a client does:
  *
  *   1. POST /storage/uploads/request-url   → receive uploadURL + objectPath
- *   2. (client PUTs bytes to uploadURL — simulated via the storage mock)
+ *   2. PUT  uploadURL (this server)         → the file goes to Azure Blob Storage (mocked)
  *   3. POST /eto-requests/:id/attachments  → register with the objectPath from step 1
  *   4. GET  /eto-requests/:id/attachments  → confirm the new file appears in the list
- *   5. GET  /eto-requests/:id/attachments/:aid/download → receive signed download URL
+ *   5. GET  /eto-requests/:id/attachments/:aid/download → receive a signed link to this server
  *
  * Critically, steps 3–5 consume the pending-upload token that step 1 minted.
  * Any broken handoff between the two routers (wrong path, wrong user, wrong ETO)
@@ -22,16 +22,14 @@ import express, { Router } from "express";
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
 
 const {
-  mockGetObjectEntityUploadURL,
-  mockNormalizeObjectEntityPath,
-  mockGetObjectEntityDownloadURL,
+  mockUploadStream,
+  mockStoredSize,
   mockDbSelect,
   mockDbInsert,
   shouldAuthenticate,
 } = vi.hoisted(() => ({
-  mockGetObjectEntityUploadURL: vi.fn(),
-  mockNormalizeObjectEntityPath: vi.fn(),
-  mockGetObjectEntityDownloadURL: vi.fn(),
+  mockUploadStream: vi.fn(),
+  mockStoredSize: vi.fn(),
   mockDbSelect: vi.fn(),
   mockDbInsert: vi.fn(),
   // Shared flag — set to false in a test to simulate an unauthenticated request
@@ -65,13 +63,18 @@ vi.mock("../../middlewares/requireAuth", () => ({
   },
 }));
 
-vi.mock("../../lib/objectStorage", () => ({
-  ObjectStorageService: class {
-    getObjectEntityUploadURL = mockGetObjectEntityUploadURL;
-    normalizeObjectEntityPath = mockNormalizeObjectEntityPath;
-    getObjectEntityDownloadURL = mockGetObjectEntityDownloadURL;
-  },
+vi.mock("../../lib/blobStorage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/blobStorage")>(),
+  blobStorageConfigured: () => true,
+  uploadStream: (...args: unknown[]) => mockUploadStream(...args),
+  storedSize: (...args: unknown[]) => mockStoredSize(...args),
 }));
+
+vi.mock("../../lib/shared-merge/database", () => ({
+  archiveStore: { epoch: vi.fn(async () => null) },
+}));
+
+process.env.SESSION_SECRET ??= "test-session-secret";
 
 // ── Import routers after mocks ──────────────────────────────────────────────
 
@@ -138,14 +141,7 @@ describe("Full upload → register → list → download flow", () => {
   });
 
   it("chains request-url → register → list → download without manual token seeding", async () => {
-    // ── Step 1: request a presigned upload URL ─────────────────────────────
-    const fakeUploadURL =
-      "https://storage.googleapis.com/my-bucket/private/uploads/flow-uuid-001?X-Goog-Signature=sig";
-    const expectedObjectPath = "/objects/uploads/flow-uuid-001";
-
-    mockGetObjectEntityUploadURL.mockResolvedValue(fakeUploadURL);
-    mockNormalizeObjectEntityPath.mockReturnValue(expectedObjectPath);
-
+    // ── Step 1: ask where to send the file ─────────────────────────────────
     const urlRes = await request(app)
       .post("/storage/uploads/request-url")
       .send({
@@ -156,14 +152,20 @@ describe("Full upload → register → list → download flow", () => {
       });
 
     expect(urlRes.status).toBe(200);
-    expect(urlRes.body.uploadURL).toBe(fakeUploadURL);
     const objectPath: string = urlRes.body.objectPath;
-    expect(objectPath).toBe(expectedObjectPath);
+    expect(objectPath).toMatch(/^azure-blob:eto-attachments\/[0-9a-f-]{36}\/drawing\.pdf$/);
+    const uploadURL = new URL(urlRes.body.uploadURL);
+    expect(uploadURL.pathname).toMatch(/^\/api\/storage\/uploads\/[0-9a-f-]{36}$/);
 
-    // ── Step 2: client uploads bytes to the presigned URL ─────────────────
-    // (In production the client PUTs directly to GCS; we verify the URL was
-    // returned and trust the storage mock simulates a successful upload.)
-    expect(urlRes.body.uploadURL).toMatch(/^https:\/\//);
+    // ── Step 2: the browser sends the file to this server ──────────────────
+    mockUploadStream.mockResolvedValue(4096);
+    const putRes = await request(app)
+      .put(`${uploadURL.pathname.replace(/^\/api/, "")}${uploadURL.search}`)
+      .set("Content-Type", "application/pdf")
+      .send(Buffer.alloc(4096, 1));
+    expect(putRes.status).toBe(201);
+    expect(mockUploadStream).toHaveBeenCalledWith(objectPath, expect.anything(), "application/pdf", 4096);
+    mockStoredSize.mockResolvedValue(4096);
 
     // ── Step 3: register the attachment using the objectPath from step 1 ──
     const savedAttachment = {
@@ -203,26 +205,26 @@ describe("Full upload → register → list → download flow", () => {
     expect(listRes.body[0].storageKey).toBe(objectPath);
     expect(listRes.body[0].uploaderName).toBe("Ada Lovelace");
 
-    // ── Step 5: request a download URL ────────────────────────────────────
-    const signedDownloadURL = "https://signed.download.url/drawing.pdf?token=xyz";
+    // ── Step 5: request a download link ───────────────────────────────────
     mockDbSelect.mockReturnValue(makeSelectChain([savedAttachment]));
-    mockGetObjectEntityDownloadURL.mockResolvedValue(signedDownloadURL);
 
     const downloadRes = await request(app).get(
       `/eto-requests/${ETO_ID}/attachments/${ATTACHMENT_ID}/download`,
     );
 
     expect(downloadRes.status).toBe(200);
-    expect(downloadRes.body.url).toBe(signedDownloadURL);
+    expect(downloadRes.body.url).toMatch(
+      new RegExp(`^/api/eto-requests/${ETO_ID}/attachments/${ATTACHMENT_ID}/file\\?expires=\\d+&signature=`),
+    );
   });
 
   it("rejects a second registration attempt with the same objectPath (token consumed after step 3)", async () => {
-    const fakeUploadURL =
-      "https://storage.googleapis.com/bucket/private/uploads/one-time?sig=abc";
-    const objectPath = "/objects/uploads/one-time";
-
-    mockGetObjectEntityUploadURL.mockResolvedValue(fakeUploadURL);
-    mockNormalizeObjectEntityPath.mockReturnValue(objectPath);
+    mockStoredSize.mockResolvedValue(1024);
+    // Step 1: mint a token
+    const minted = await request(app)
+      .post("/storage/uploads/request-url")
+      .send({ name: "file.pdf", size: 1024, contentType: "application/pdf", etoRequestId: ETO_ID });
+    const objectPath: string = minted.body.objectPath;
     mockDbInsert.mockReturnValue(
       makeInsertChain([
         {
@@ -237,11 +239,6 @@ describe("Full upload → register → list → download flow", () => {
         },
       ]),
     );
-
-    // Step 1: mint a token
-    await request(app)
-      .post("/storage/uploads/request-url")
-      .send({ name: "file.pdf", size: 1024, contentType: "application/pdf", etoRequestId: ETO_ID });
 
     // Step 3a: first registration succeeds
     const first = await request(app)
@@ -260,17 +257,11 @@ describe("Full upload → register → list → download flow", () => {
   });
 
   it("fails registration when objectPath was minted for a different ETO", async () => {
-    const fakeUploadURL =
-      "https://storage.googleapis.com/bucket/private/uploads/wrong-eto?sig=def";
-    const objectPath = "/objects/uploads/wrong-eto";
-
-    mockGetObjectEntityUploadURL.mockResolvedValue(fakeUploadURL);
-    mockNormalizeObjectEntityPath.mockReturnValue(objectPath);
-
     // Mint token for ETO 99
-    await request(app)
+    const minted = await request(app)
       .post("/storage/uploads/request-url")
       .send({ name: "x.pdf", size: 512, contentType: "application/pdf", etoRequestId: 99 });
+    const objectPath: string = minted.body.objectPath;
 
     // Attempt to register on ETO 42 — must be rejected
     const res = await request(app)
@@ -297,27 +288,44 @@ describe("Full upload → register → list → download flow", () => {
     const res = await request(app).get(`/eto-requests/${ETO_ID}/attachments/5/download`);
 
     expect(res.status).toBe(404);
-    expect(mockGetObjectEntityDownloadURL).not.toHaveBeenCalled();
+    expect(res.body.url).toBeUndefined();
   });
 
-  it("returns 500 from download when storage service fails, rather than crashing", async () => {
-    const attachment = {
-      id: 6,
-      etoRequestId: ETO_ID,
-      uploaderId: 7,
-      filename: "broken.pdf",
-      storageKey: "/objects/uploads/broken",
-      contentType: "application/pdf",
-      fileSize: 512,
-      createdAt: new Date().toISOString(),
-    };
-    mockDbSelect.mockReturnValue(makeSelectChain([attachment]));
-    mockGetObjectEntityDownloadURL.mockRejectedValue(new Error("GCS sidecar unavailable"));
+  it("refuses an upload sent by a different user than the one it was given to", async () => {
+    const minted = await request(app)
+      .post("/storage/uploads/request-url")
+      .send({ name: "x.pdf", size: 512, contentType: "application/pdf", etoRequestId: ETO_ID });
+    const uploadURL = new URL(minted.body.uploadURL);
+    const wrongName = `${uploadURL.pathname.replace(/^\/api/, "")}?name=other.pdf`;
+    const res = await request(app).put(wrongName).set("Content-Type", "application/pdf").send(Buffer.alloc(10));
+    expect(res.status).toBe(400);
+    expect(mockUploadStream).not.toHaveBeenCalled();
+  });
 
-    const res = await request(app).get(`/eto-requests/${ETO_ID}/attachments/6/download`);
+  it("refuses a file larger than announced", async () => {
+    const minted = await request(app)
+      .post("/storage/uploads/request-url")
+      .send({ name: "x.pdf", size: 512, contentType: "application/pdf", etoRequestId: ETO_ID });
+    const uploadURL = new URL(minted.body.uploadURL);
+    const res = await request(app)
+      .put(`${uploadURL.pathname.replace(/^\/api/, "")}${uploadURL.search}`)
+      .set("Content-Type", "application/pdf")
+      .send(Buffer.alloc(2048));
+    expect(res.status).toBe(413);
+    expect(mockUploadStream).not.toHaveBeenCalled();
+  });
 
-    expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/failed to generate download url/i);
+  it("refuses to register a file that never arrived in storage", async () => {
+    mockStoredSize.mockResolvedValue(null);
+    const minted = await request(app)
+      .post("/storage/uploads/request-url")
+      .send({ name: "x.pdf", size: 512, contentType: "application/pdf", etoRequestId: ETO_ID });
+    const res = await request(app)
+      .post(`/eto-requests/${ETO_ID}/attachments`)
+      .send({ filename: "x.pdf", storageKey: minted.body.objectPath, contentType: "application/pdf", fileSize: 512 });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toMatch(/not received/i);
+    expect(mockDbInsert).not.toHaveBeenCalled();
   });
 });
 
@@ -338,7 +346,6 @@ describe("Authentication enforcement on upload and attachment endpoints", () => 
       .send({ name: "x.pdf", size: 512, contentType: "application/pdf", etoRequestId: 1 });
 
     expect(res.status).toBe(401);
-    expect(mockGetObjectEntityUploadURL).not.toHaveBeenCalled();
   });
 
   it("rejects unauthenticated requests to register an attachment", async () => {
@@ -361,6 +368,6 @@ describe("Authentication enforcement on upload and attachment endpoints", () => 
     const res = await request(app).get(`/eto-requests/${ETO_ID}/attachments/1/download`);
 
     expect(res.status).toBe(401);
-    expect(mockGetObjectEntityDownloadURL).not.toHaveBeenCalled();
+    expect(res.body.url).toBeUndefined();
   });
 });

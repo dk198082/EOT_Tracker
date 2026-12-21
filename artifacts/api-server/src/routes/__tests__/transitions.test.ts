@@ -344,7 +344,7 @@ function configureDatabaseDouble() {
                       values.stage === "art-final-review"
                       ? true
                     : currentRequest.stage === "art-final-review" &&
-                      (values.stage === "engineering-review" || values.stage === "production-review");
+                      (values.stage === "engineering-review" || values.stage === "production-review" || String(values.stage) === "quoted");
 
               if (!canApply) return [];
 
@@ -373,6 +373,9 @@ function configureDatabaseDouble() {
                 productionOutputInserts.push(values);
               }),
             };
+          }
+          if (table !== stageTransitionsTable) {
+            return { onConflictDoUpdate: vi.fn(async () => {}) };
           }
           auditRows.push({
             ...values,
@@ -1205,6 +1208,33 @@ describe("POST /eto-requests/:id/transitions lifecycle controls", () => {
       toStage: "engineering-review",
       decision: "art-final-return-engineering",
       reason: "Engineering needs to review the final details",
+    });
+  });
+
+  it("assigns the request back to the submitting Sales user when ART Final Review generates a quote", async () => {
+    currentRequest = {
+      ...BASE_REQUEST,
+      stage: "art-final-review",
+      submittedById: 12,
+      assigneeId: null,
+      entity: "TOUS",
+    };
+
+    const response = await request(app)
+      .post("/eto-requests/42/transitions")
+      .send({
+        decision: "art-final-quote",
+        artMarketPrice: "15000",
+        artMarketPriceCurrency: "USD",
+        artMarketLeadtime: "10",
+        artQuoteDescription: "Custom tensile grip assembly",
+        artNotes: "Valid for 30 days",
+      });
+
+    expect(response.status).toBe(200);
+    expect(currentRequest).toMatchObject({
+      stage: "quoted",
+      assigneeId: 12,
     });
   });
 });

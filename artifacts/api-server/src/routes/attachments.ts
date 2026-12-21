@@ -8,13 +8,10 @@ import { CreateAttachmentBody } from "@workspace/api-zod";
 import type { User } from "@workspace/db";
 import { isAdminLike } from "../lib/roles";
 import { parseIntParam } from "../lib/params";
-import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
+import { BlobNotFoundError, deleteStored, downloadStream, isBlobKey, storedSize } from "../lib/blobStorage";
 import { consumePendingUpload } from "../lib/pendingUploads";
 import type { RequestHandler } from "express";
 import { archiveStore } from "../lib/shared-merge/database";
-
-const objectStorageService = new ObjectStorageService();
-const MAX_FILE_SIZE = 50 * 1024 * 1024;
 
 const router = Router({ mergeParams: true });
 
@@ -37,14 +34,14 @@ const PREVIEW_TYPE_BY_EXTENSION: Record<string, string> = {
 
 const PREVIEW_LINK_TTL_MS = 2 * 60 * 1000;
 
-async function getPreviewSignature(id: number, attachmentId: number, expiresAt: number): Promise<string> {
+async function getPreviewSignature(id: number, attachmentId: number, expiresAt: number, purpose: "preview" | "file" = "preview"): Promise<string> {
   const epoch = await archiveStore.epoch();
   const identity = epoch ? (await archiveStore.metadata([id])).get(id) : null;
   if (epoch && !identity) throw new Error("Missing preview record identity");
   const secret = process.env.SESSION_SECRET;
   if (!secret) throw new Error("SESSION_SECRET is required for attachment previews");
   return createHmac("sha256", secret)
-    .update(`${id}:${attachmentId}:${expiresAt}${epoch ? `:${epoch}:${identity!.recordKey}` : ""}`)
+    .update(`${purpose === "file" ? "file:" : ""}${id}:${attachmentId}:${expiresAt}${epoch ? `:${epoch}:${identity!.recordKey}` : ""}`)
     .digest("base64url");
 }
 
@@ -53,12 +50,13 @@ async function hasValidPreviewSignature(
   attachmentId: number,
   expiresAtRaw: unknown,
   signatureRaw: unknown,
+  purpose: "preview" | "file" = "preview",
 ): Promise<boolean> {
   if (typeof expiresAtRaw !== "string" || typeof signatureRaw !== "string") return false;
   const expiresAt = Number(expiresAtRaw);
   if (!Number.isSafeInteger(expiresAt) || expiresAt < Date.now()) return false;
 
-  const expected = Buffer.from(await getPreviewSignature(id, attachmentId, expiresAt));
+  const expected = Buffer.from(await getPreviewSignature(id, attachmentId, expiresAt, purpose));
   const actual = Buffer.from(signatureRaw);
   return expected.length === actual.length && timingSafeEqual(expected, actual);
 }
@@ -83,6 +81,31 @@ export const requirePreviewAccess: RequestHandler = async (req, res, next) => {
   }
   requireAuth(req, res, next);
 };
+
+/**
+ * Signed file links (from /download) work without a session cookie: the ETO app's own pages, and the
+ * Sales Configurator, whose users open the link straight in the browser. A signed-in session must still
+ * pass the normal role gate.
+ */
+export const requireFileAccess: RequestHandler = async (req, res, next) => {
+  const id = parseIntParam(req.params.id);
+  const attachmentId = parseIntParam(req.params.attachmentId);
+  if (
+    !isNaN(id)
+    && !isNaN(attachmentId)
+    && await hasValidPreviewSignature(id, attachmentId, req.query.expires, req.query.signature, "file")
+  ) {
+    if (req.isAuthenticated()) {
+      requireAuth(req, res, next);
+      return;
+    }
+    next();
+    return;
+  }
+  requireAuth(req, res, next);
+};
+
+const FILE_LINK_TTL_MS = 5 * 60 * 1000;
 
 function getInlinePreviewType(contentType: string | null, filename: string): string | null {
   const normalizedType = contentType?.toLowerCase().split(";", 1)[0].trim() ?? "";
@@ -138,66 +161,28 @@ router.post("/", requireAuth, async (req, res, next) => {
 
   // Verify the storageKey was minted by this user for this ETO
   const consume = consumePendingUpload(parsed.data.storageKey, user.id, id);
-    if (!consume.ok) {
-      res.status(422).json({ error: consume.reason });
-      return;
-    }
-
-    if (
-      parsed.data.fileSize !== consume.upload.fileSize ||
-      (parsed.data.contentType ?? "application/octet-stream") !== consume.upload.contentType
-    ) {
-      res.status(422).json({ error: "Uploaded file metadata does not match the authorized upload." });
-      return;
+  if (!consume.ok) {
+    res.status(422).json({ error: consume.reason });
+    return;
   }
 
   try {
-
-      // Verify the actual uploaded Azure Blob
-      const objectFile = await objectStorageService.getObjectEntityFile(
-        parsed.data.storageKey,
-      );
-
-      const [blobMetadata] = await objectFile.getMetadata();
-
-      const actualSize = blobMetadata.size;
-      const actualContentType = blobMetadata.contentType;
-
-      if (
-        actualSize === undefined ||
-        actualSize <= 0 ||
-        actualSize > MAX_FILE_SIZE ||
-        actualSize !== consume.upload.fileSize
-      ) {
-        await objectFile.delete();
-        res.status(422).json({
-          error: "Uploaded file size is invalid or exceeds the 50 MB limit.",
-        });
-        return;
-      }
-
-      if (actualContentType !== consume.upload.contentType) {
-        await objectFile.delete();
-        res.status(422).json({
-          error: "Uploaded file content type does not match the authorized upload.",
-        });
-        return;
-      }
-
-      // 2. Database insertion comes AFTER verification
-      const [attachment] = await db
-        .insert(attachmentsTable)
-        .values({
-          etoRequestId: id,
-          uploaderId: user.id,
-          filename: parsed.data.filename,
-          storageKey: parsed.data.storageKey,
-          contentType: parsed.data.contentType ?? null,
-          fileSize: parsed.data.fileSize ?? null,
-        })
-        .returning();
-
-      // Keep your existing response code here
+    const stored = isBlobKey(parsed.data.storageKey) ? await storedSize(parsed.data.storageKey) : null;
+    if (stored === null || (parsed.data.fileSize !== undefined && stored !== parsed.data.fileSize)) {
+      res.status(422).json({ error: "The file was not received completely. Please attach it again." });
+      return;
+    }
+    const [attachment] = await db
+      .insert(attachmentsTable)
+      .values({
+        etoRequestId: id,
+        uploaderId: user.id,
+        filename: parsed.data.filename,
+        storageKey: parsed.data.storageKey,
+        contentType: parsed.data.contentType ?? null,
+        fileSize: parsed.data.fileSize ?? null,
+      })
+      .returning();
 
     res.status(201).json({
       id: attachment.id,
@@ -236,15 +221,15 @@ router.get("/:attachmentId/download", requireAuth, async (req, res, next) => {
       return;
     }
 
-    let url: string;
-    try {
-      url = await objectStorageService.getObjectEntityDownloadURL(attachment.storageKey);
-    } catch {
-      res.status(500).json({ error: "Failed to generate download URL" });
-      return;
-    }
-
-    res.json({ url });
+    // A short-lived signed link to this server, which reads the file from Azure Blob Storage.
+    const expiresAt = Date.now() + FILE_LINK_TTL_MS;
+    const signature = await getPreviewSignature(id, attachmentId, expiresAt, "file");
+    const epoch = await archiveStore.epoch();
+    const identity = epoch ? (await archiveStore.metadata([id])).get(id) : null;
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({
+      url: `/api/eto-requests/${id}/attachments/${attachmentId}/file?expires=${expiresAt}&signature=${encodeURIComponent(signature)}${identity ? `&recordKey=${encodeURIComponent(identity.recordKey)}&migrationEpoch=${encodeURIComponent(epoch!)}` : ""}`,
+    });
   } catch (err) {
     next(err);
   }
@@ -315,7 +300,7 @@ router.get("/:attachmentId/preview", requirePreviewAccess, async (req, res, next
       return;
     }
 
-    const objectFile = await objectStorageService.getObjectEntityFile(attachment.storageKey);
+    const stream = await downloadStream(attachment.storageKey);
     const safeFilename = attachment.filename.replace(/["\r\n]/g, "_");
     const encodedFilename = encodeURIComponent(attachment.filename);
 
@@ -331,7 +316,6 @@ router.get("/:attachmentId/preview", requirePreviewAccess, async (req, res, next
       res.setHeader("Content-Length", String(attachment.fileSize));
     }
 
-    const stream = objectFile.createReadStream();
     stream.on("error", (error) => {
       req.log.error({ err: error, attachmentId }, "Failed to stream attachment preview");
       if (!res.headersSent) {
@@ -342,6 +326,62 @@ router.get("/:attachmentId/preview", requirePreviewAccess, async (req, res, next
     });
     stream.pipe(res);
   } catch (err) {
+    if (err instanceof BlobNotFoundError) {
+      res.status(404).json({ error: "Attachment file not found in storage" });
+      return;
+    }
+    next(err);
+  }
+});
+
+/** GET /api/eto-requests/:id/attachments/:attachmentId/file (signed link from /download) */
+router.get("/:attachmentId/file", requireFileAccess, async (req, res, next) => {
+  const id = parseIntParam(req.params.id);
+  const attachmentId = parseIntParam(req.params.attachmentId);
+  if (isNaN(id) || isNaN(attachmentId)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+
+  try {
+    const [attachment] = await db
+      .select()
+      .from(attachmentsTable)
+      .where(eq(attachmentsTable.id, attachmentId))
+      .limit(1);
+
+    if (!attachment || attachment.etoRequestId !== id) {
+      res.status(404).json({ error: "Attachment not found" });
+      return;
+    }
+
+    const stream = await downloadStream(attachment.storageKey);
+    // Only PDFs and pictures open in the browser; everything else downloads (never runs on this site).
+    const inlineType = getInlinePreviewType(attachment.contentType, attachment.filename);
+    const safeFilename = attachment.filename.replace(/["\r\n]/g, "_");
+    const encodedFilename = encodeURIComponent(attachment.filename);
+    res.setHeader("Content-Type", inlineType ?? "application/octet-stream");
+    res.setHeader(
+      "Content-Disposition",
+      `${inlineType ? "inline" : "attachment"}; filename="${safeFilename}"; filename*=UTF-8''${encodedFilename}`,
+    );
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    // Downloads never run on this site; inline PDFs and pictures keep the browser's own viewer working.
+    if (!inlineType) res.setHeader("Content-Security-Policy", "sandbox");
+    res.setHeader("Referrer-Policy", "no-referrer");
+    if (attachment.fileSize) res.setHeader("Content-Length", String(attachment.fileSize));
+    stream.on("error", (error) => {
+      req.log.error({ err: error, attachmentId }, "Failed to stream attachment");
+      if (!res.headersSent) next(error);
+      else res.destroy(error);
+    });
+    stream.pipe(res);
+  } catch (err) {
+    if (err instanceof BlobNotFoundError) {
+      res.status(404).json({ error: "Attachment file not found in storage" });
+      return;
+    }
     next(err);
   }
 });
@@ -382,13 +422,7 @@ router.delete("/:attachmentId", requireAuth, async (req, res, next) => {
       .where(eq(attachmentsTable.storageKey, attachment.storageKey)).limit(1);
     if (remaining.length) { res.status(204).end(); return; }
     // A merged archive may share the same blob with an active version.
-    try {
-      await objectStorageService.deleteObjectEntity(attachment.storageKey);
-    } catch (err) {
-      if (!(err instanceof ObjectNotFoundError)) {
-        return next(err);
-      }
-    }
+    await deleteStored(attachment.storageKey);
 
     res.status(204).end();
   } catch (err) {

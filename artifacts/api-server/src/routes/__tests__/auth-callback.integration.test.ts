@@ -12,6 +12,12 @@ const authState = vi.hoisted(() => ({
   onSessionCreate: undefined as ((data: any) => Promise<void>) | undefined,
 }));
 
+// Sign-in asks the Admin Console first (fail-closed); this test is about user linking, so allow access.
+vi.mock("../../lib/admin-console-access", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/admin-console-access")>(),
+  checkAdminConsoleAccess: vi.fn(async () => ({ allowed: true, reason: null, roles: ["Read / Write"] })),
+}));
+
 vi.mock("openid-client", () => ({
   authorizationCodeGrant: authState.authorizationCodeGrant,
 }));
@@ -47,6 +53,12 @@ function buildApp() {
   const app = express();
   app.use(cookieParser());
   app.use(express.json());
+  // Production mounts pino-http first; the callback logs through req.log.
+  app.use((req, _res, next) => {
+    const noop = () => undefined;
+    req.log = { info: noop, warn: noop, error: noop, debug: noop, fatal: noop, trace: noop } as unknown as typeof req.log;
+    next();
+  });
   app.use(authMiddleware);
   app.use("/api", authRouter);
   app.use((_error: unknown, _req: unknown, res: express.Response) => {

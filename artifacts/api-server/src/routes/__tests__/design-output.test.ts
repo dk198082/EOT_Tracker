@@ -447,3 +447,57 @@ describe("Engineering and Production risk score output edits", () => {
     },
   );
 });
+
+describe("Sales role output visibility restrictions", () => {
+  const app = express();
+  app.use(express.json());
+  app.use("/eto-requests/:id", outputsRouter);
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("blocks Sales users from reading Engineering Output and Production Output", async () => {
+    activeRole = "sales";
+
+    const engResponse = await request(app).get("/eto-requests/42/engineering-output");
+    const prodResponse = await request(app).get("/eto-requests/42/production-output");
+
+    expect(engResponse.status).toBe(403);
+    expect(prodResponse.status).toBe(403);
+    expect(mockSelect).not.toHaveBeenCalled();
+  });
+
+  it("hides Engineering and Production detail changes from Sales users while keeping Request and ART Final changes", async () => {
+    const sampleChanges = [
+      { id: 1, etoRequestId: 42, section: "request", changedById: 1, changedByName: "A", changedByRole: "art", simulatedRole: null, changedAt: "2026-10-01T00:00:00.000Z", changes: [] },
+      { id: 2, etoRequestId: 42, section: "engineering", changedById: 2, changedByName: "B", changedByRole: "engineering", simulatedRole: null, changedAt: "2026-10-02T00:00:00.000Z", changes: [] },
+      { id: 3, etoRequestId: 42, section: "production", changedById: 3, changedByName: "C", changedByRole: "production", simulatedRole: null, changedAt: "2026-10-03T00:00:00.000Z", changes: [] },
+      { id: 4, etoRequestId: 42, section: "art-final", changedById: 1, changedByName: "A", changedByRole: "art", simulatedRole: null, changedAt: "2026-10-04T00:00:00.000Z", changes: [] },
+    ];
+    mockSelect.mockImplementation(() => ({
+      from: () => ({
+        innerJoin: () => ({
+          where: () => ({
+            orderBy: async () => sampleChanges,
+          }),
+        }),
+      }),
+    }));
+
+    activeRole = "sales";
+    const salesResponse = await request(app).get("/eto-requests/42/detail-changes");
+    expect(salesResponse.status).toBe(200);
+    expect(salesResponse.body.map((item: { section: string }) => item.section)).toEqual(["request", "art-final"]);
+
+    activeRole = "art";
+    const artResponse = await request(app).get("/eto-requests/42/detail-changes");
+    expect(artResponse.status).toBe(200);
+    expect(artResponse.body.map((item: { section: string }) => item.section)).toEqual([
+      "request",
+      "engineering",
+      "production",
+      "art-final",
+    ]);
+  });
+});

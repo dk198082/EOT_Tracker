@@ -7,10 +7,11 @@ import { Readable } from "stream";
 
 // vi.hoisted ensures these are available inside vi.mock() factory closures,
 // which are hoisted before variable declarations.
-const { mockDbSelect, mockDbInsert, mockGetObjectEntityDownloadURL, mockGetObjectEntityFile } = vi.hoisted(() => ({
+const { mockDbSelect, mockDbInsert, mockStoredSize, mockGetObjectEntityFile } = vi.hoisted(() => ({
   mockDbSelect: vi.fn(),
   mockDbInsert: vi.fn(),
-  mockGetObjectEntityDownloadURL: vi.fn(),
+  mockStoredSize: vi.fn(),
+  // Returns { createReadStream } for a stored key (Azure Blob is mocked through it).
   mockGetObjectEntityFile: vi.fn(),
 }));
 
@@ -47,12 +48,11 @@ vi.mock("../../middlewares/requireAuth", () => ({
   },
 }));
 
-vi.mock("../../lib/objectStorage", () => ({
-  ObjectNotFoundError: class ObjectNotFoundError extends Error {},
-  ObjectStorageService: class {
-    getObjectEntityDownloadURL = mockGetObjectEntityDownloadURL;
-    getObjectEntityFile = mockGetObjectEntityFile;
-  },
+vi.mock("../../lib/blobStorage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/blobStorage")>(),
+  storedSize: (...args: unknown[]) => mockStoredSize(...args),
+  downloadStream: async (key: string) => (await mockGetObjectEntityFile(key)).createReadStream(),
+  deleteStored: vi.fn(),
 }));
 
 // ── Import after mocks ──────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ const MOCK_ATTACHMENT = {
   etoRequestId: 42,
   uploaderId: 7,
   filename: "spec.pdf",
-  storageKey: "/objects/uploads/abc-123",
+  storageKey: "azure-blob:eto-attachments/abc-123",
   contentType: "application/pdf",
   fileSize: 2048,
   createdAt: new Date("2024-06-01").toISOString(),
@@ -138,6 +138,8 @@ describe("GET /eto-requests/:id/attachments", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockStoredSize.mockResolvedValue(2048);
+    process.env.SESSION_SECRET = "attachment-preview-test-secret";
     app = buildApp();
   });
 
@@ -162,7 +164,7 @@ describe("GET /eto-requests/:id/attachments", () => {
     expect(res.body[0]).toMatchObject({
       id: 1,
       filename: "spec.pdf",
-      storageKey: "/objects/uploads/abc-123",
+      storageKey: "azure-blob:eto-attachments/abc-123",
       uploaderName: "Ada Lovelace",
     });
   });
@@ -196,12 +198,14 @@ describe("POST /eto-requests/:id/attachments", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockStoredSize.mockResolvedValue(2048);
+    process.env.SESSION_SECRET = "attachment-preview-test-secret";
     app = buildApp();
   });
 
   it("registers an attachment and returns 201 when a valid pending token exists", async () => {
     // Mint a pending upload for this user + ETO
-    const storageKey = "/objects/uploads/valid-key-001";
+    const storageKey = "azure-blob:eto-attachments/valid-key-001";
     recordPendingUpload(storageKey, {
       userId: TEST_USER.id,
       etoRequestId: 42,
@@ -238,7 +242,7 @@ describe("POST /eto-requests/:id/attachments", () => {
       .post("/eto-requests/42/attachments")
       .send({
         filename: "spec.pdf",
-        storageKey: "/objects/uploads/unknown-key",
+        storageKey: "azure-blob:eto-attachments/unknown-key",
         contentType: "application/pdf",
         fileSize: 2048,
       });
@@ -248,7 +252,7 @@ describe("POST /eto-requests/:id/attachments", () => {
   });
 
   it("rejects registration when the token was minted for a different ETO", async () => {
-    const storageKey = "/objects/uploads/wrong-eto-key";
+    const storageKey = "azure-blob:eto-attachments/wrong-eto-key";
     recordPendingUpload(storageKey, {
       userId: TEST_USER.id,
       etoRequestId: 99, // different ETO
@@ -270,7 +274,7 @@ describe("POST /eto-requests/:id/attachments", () => {
   });
 
   it("rejects registration when the token was minted for a different user", async () => {
-    const storageKey = "/objects/uploads/wrong-user-key";
+    const storageKey = "azure-blob:eto-attachments/wrong-user-key";
     recordPendingUpload(storageKey, {
       userId: 999, // different user
       etoRequestId: 42,
@@ -292,7 +296,7 @@ describe("POST /eto-requests/:id/attachments", () => {
   });
 
   it("consumes the pending upload token (replay is rejected)", async () => {
-    const storageKey = "/objects/uploads/one-time-key";
+    const storageKey = "azure-blob:eto-attachments/one-time-key";
     recordPendingUpload(storageKey, {
       userId: TEST_USER.id,
       etoRequestId: 42,
@@ -318,7 +322,7 @@ describe("POST /eto-requests/:id/attachments", () => {
   it("returns 400 for a non-numeric ETO id", async () => {
     const res = await request(app)
       .post("/eto-requests/nan/attachments")
-      .send({ filename: "x.pdf", storageKey: "/objects/uploads/k", contentType: "application/pdf", fileSize: 1 });
+      .send({ filename: "x.pdf", storageKey: "azure-blob:eto-attachments/k", contentType: "application/pdf", fileSize: 1 });
     expect(res.status).toBe(400);
   });
 });
@@ -330,17 +334,57 @@ describe("GET /eto-requests/:id/attachments/:attachmentId/download", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockStoredSize.mockResolvedValue(2048);
+    process.env.SESSION_SECRET = "attachment-preview-test-secret";
     app = buildApp();
   });
 
-  it("returns a signed download URL for a valid attachment", async () => {
+  it("returns a short-lived signed link to this server for a valid attachment", async () => {
     mockDbSelect.mockReturnValue(makeSelectChain([MOCK_ATTACHMENT]));
-    mockGetObjectEntityDownloadURL.mockResolvedValue("https://signed.url/file?token=abc");
 
     const res = await request(app).get("/eto-requests/42/attachments/1/download");
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ url: "https://signed.url/file?token=abc" });
+    expect(res.body.url).toMatch(/^\/api\/eto-requests\/42\/attachments\/1\/file\?expires=\d+&signature=/);
+  });
+
+  it("serves the file from a signed link without a session, as a download for non-preview types", async () => {
+    const bytes = Buffer.from("cell data");
+    const sheet = {
+      ...MOCK_ATTACHMENT,
+      filename: "worksheet.xlsx",
+      contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      fileSize: bytes.length,
+    };
+    mockDbSelect.mockReturnValue(makeSelectChain([sheet]));
+    mockGetObjectEntityFile.mockResolvedValue({ createReadStream: () => Readable.from(bytes) });
+
+    const link = await request(app).get("/eto-requests/42/attachments/1/download");
+    const file = await request(app).get(link.body.url.replace(/^\/api/, "")).set("x-test-unauthenticated", "true");
+
+    expect(file.status).toBe(200);
+    expect(file.headers["content-type"]).toMatch(/^application\/octet-stream/);
+    expect(file.headers["content-disposition"]).toMatch(/^attachment; filename="worksheet.xlsx"/);
+    expect(file.headers["content-security-policy"]).toBe("sandbox");
+    expect(file.body.toString()).toBe("cell data");
+  });
+
+  it("refuses a file link with a wrong or preview signature", async () => {
+    mockDbSelect.mockReturnValue(makeSelectChain([MOCK_ATTACHMENT]));
+    const preview = await request(app).get("/eto-requests/42/attachments/1/preview-link");
+    const asFile = preview.body.url.replace(/^\/api/, "").replace("/preview?", "/file?");
+    const res = await request(app).get(asFile).set("x-test-unauthenticated", "true");
+    expect(res.status).toBe(401);
+    expect(mockGetObjectEntityFile).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when the file is missing in storage", async () => {
+    const { BlobNotFoundError } = await import("../../lib/blobStorage");
+    mockDbSelect.mockReturnValue(makeSelectChain([MOCK_ATTACHMENT]));
+    mockGetObjectEntityFile.mockRejectedValue(new BlobNotFoundError());
+    const link = await request(app).get("/eto-requests/42/attachments/1/download");
+    const res = await request(app).get(link.body.url.replace(/^\/api/, ""));
+    expect(res.status).toBe(404);
   });
 
   it("returns 404 when the attachment does not exist", async () => {
@@ -360,27 +404,6 @@ describe("GET /eto-requests/:id/attachments/:attachmentId/download", () => {
 
     expect(res.status).toBe(404);
     expect(res.body.error).toMatch(/not found/i);
-  });
-
-  it("returns 500 (not a crash) when the storage key is invalid/unrecognised", async () => {
-    const badKey = { ...MOCK_ATTACHMENT, storageKey: "not-a-valid-path" };
-    mockDbSelect.mockReturnValue(makeSelectChain([badKey]));
-    mockGetObjectEntityDownloadURL.mockRejectedValue(new Error("Object not found"));
-
-    const res = await request(app).get("/eto-requests/42/attachments/1/download");
-
-    expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/failed to generate download url/i);
-  });
-
-  it("returns 500 (not a crash) when the storage service is unavailable", async () => {
-    mockDbSelect.mockReturnValue(makeSelectChain([MOCK_ATTACHMENT]));
-    mockGetObjectEntityDownloadURL.mockRejectedValue(new Error("GCS timeout"));
-
-    const res = await request(app).get("/eto-requests/42/attachments/1/download");
-
-    expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/failed to generate download url/i);
   });
 
   it("returns 400 for a non-numeric attachment id", async () => {

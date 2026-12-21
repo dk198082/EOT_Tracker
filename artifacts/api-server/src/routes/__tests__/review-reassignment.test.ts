@@ -20,7 +20,6 @@ vi.mock("../../middlewares/requireAuth", () => ({
     next();
   },
 }));
-vi.mock("../../lib/objectStorage", () => ({ ObjectStorageService: class {} }));
 vi.mock("../../lib/email", () => ({ sendReassignmentEmail: state.sendEmail }));
 vi.mock("@workspace/db", async (original) => ({
   ...await original<typeof import("@workspace/db")>(),

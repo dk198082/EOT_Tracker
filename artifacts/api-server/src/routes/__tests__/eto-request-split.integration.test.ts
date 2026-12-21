@@ -17,11 +17,10 @@ vi.mock("../../middlewares/requireAuth", () => ({
   },
 }));
 
-vi.mock("../../lib/objectStorage", () => ({
-  ObjectStorageService: class {
-    copyObjectEntity = (...args: unknown[]) => mockCopyObjectEntity(...args);
-    deleteObjectEntity = (...args: unknown[]) => mockDeleteObjectEntity(...args);
-  },
+vi.mock("../../lib/blobStorage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/blobStorage")>(),
+  copyStored: (...args: unknown[]) => mockCopyObjectEntity(...args),
+  deleteStored: (...args: unknown[]) => mockDeleteObjectEntity(...args),
 }));
 
 vi.mock("../../lib/email", () => ({

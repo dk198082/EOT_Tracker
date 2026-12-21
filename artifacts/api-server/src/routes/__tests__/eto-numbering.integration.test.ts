@@ -12,7 +12,6 @@ vi.mock("../../middlewares/requireAuth", () => ({
     next();
   },
 }));
-vi.mock("../../lib/objectStorage", () => ({ ObjectStorageService: class {} }));
 vi.mock("../../lib/email", () => ({ sendTransitionEmails: vi.fn().mockResolvedValue(undefined) }));
 // Exercise the real PostgreSQL allocator in a future year so these tests do
 // not consume the user's current-year numbers.
@@ -82,7 +81,8 @@ async function draft() {
 function submit(id: number) {
   return request(app).post(`/eto-requests/${id}/transitions`).send({ decision: "submit" });
 }
-function sequence(number: string) { return BigInt(number.split("-")[2]); }
+// Numbers are ETO-NNNN since 2026-12-15 (no year).
+function sequence(number: string) { return BigInt(number.split("-")[1]); }
 
 describe("Draft numbering lifecycle", () => {
   it("lets one submitter create multiple unnumbered drafts and numbers in submission order", async () => {
@@ -92,7 +92,7 @@ describe("Draft numbering lifecycle", () => {
     const earlierCreated = await submit(first);
     expect(laterCreated.status).toBe(200);
     expect(earlierCreated.status).toBe(200);
-    expect(laterCreated.body.etoNumber).toMatch(/^ETO-2098-\d{4,}$/);
+    expect(laterCreated.body.etoNumber).toMatch(/^ETO-\d{4,}$/);
     expect(sequence(earlierCreated.body.etoNumber)).toBe(sequence(laterCreated.body.etoNumber) + 1n);
   });
 

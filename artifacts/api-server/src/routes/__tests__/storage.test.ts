@@ -4,10 +4,7 @@ import express from "express";
 
 // ── Mocks (hoisted before imports) ─────────────────────────────────────────
 
-const { mockGetObjectEntityUploadURL, mockNormalizeObjectEntityPath } = vi.hoisted(() => ({
-  mockGetObjectEntityUploadURL: vi.fn(),
-  mockNormalizeObjectEntityPath: vi.fn(),
-}));
+const { blobConfigured } = vi.hoisted(() => ({ blobConfigured: { value: true } }));
 
 vi.mock("@workspace/db", () => ({
   db: {},
@@ -22,11 +19,9 @@ vi.mock("../../middlewares/requireAuth", () => ({
   },
 }));
 
-vi.mock("../../lib/objectStorage", () => ({
-  ObjectStorageService: class {
-    getObjectEntityUploadURL = mockGetObjectEntityUploadURL;
-    normalizeObjectEntityPath = mockNormalizeObjectEntityPath;
-  },
+vi.mock("../../lib/blobStorage", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../lib/blobStorage")>(),
+  blobStorageConfigured: () => blobConfigured.value,
 }));
 
 // ── Import after mocks ──────────────────────────────────────────────────────
@@ -54,6 +49,7 @@ describe("POST /storage/uploads/request-url", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    blobConfigured.value = true;
     app = buildApp();
   });
 
@@ -64,20 +60,15 @@ describe("POST /storage/uploads/request-url", () => {
     etoRequestId: 42,
   };
 
-  it("returns uploadURL and objectPath for a valid request", async () => {
-    const fakeUploadURL =
-      "https://storage.googleapis.com/my-bucket/private/uploads/abc-123?X-Goog-Signature=sig";
-    mockGetObjectEntityUploadURL.mockResolvedValue(fakeUploadURL);
-    mockNormalizeObjectEntityPath.mockReturnValue("/objects/uploads/abc-123");
-
+  it("returns uploadURL (this server) and objectPath (Azure Blob) for a valid request", async () => {
     const res = await request(app)
       .post("/storage/uploads/request-url")
       .send(validBody);
 
     expect(res.status).toBe(200);
+    expect(res.body.uploadURL).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/api\/storage\/uploads\/[0-9a-f-]{36}\?name=design\.pdf$/);
+    expect(res.body.objectPath).toMatch(/^azure-blob:eto-attachments\/[0-9a-f-]{36}\/design\.pdf$/);
     expect(res.body).toMatchObject({
-      uploadURL: fakeUploadURL,
-      objectPath: "/objects/uploads/abc-123",
       metadata: {
         name: "design.pdf",
         size: 1024,
@@ -88,11 +79,6 @@ describe("POST /storage/uploads/request-url", () => {
   });
 
   it("records a pending-upload token so the attachment endpoint can consume it", async () => {
-    const fakeUploadURL =
-      "https://storage.googleapis.com/my-bucket/private/uploads/pending-token?sig=x";
-    mockGetObjectEntityUploadURL.mockResolvedValue(fakeUploadURL);
-    mockNormalizeObjectEntityPath.mockReturnValue("/objects/uploads/pending-token");
-
     const res = await request(app)
       .post("/storage/uploads/request-url")
       .send({ ...validBody, etoRequestId: 99 });
@@ -112,15 +98,10 @@ describe("POST /storage/uploads/request-url", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/maximum allowed size/i);
-    expect(mockGetObjectEntityUploadURL).not.toHaveBeenCalled();
   });
 
   it("rejects files right at the 50 MB boundary", async () => {
     const atLimit = { ...validBody, size: 50 * 1024 * 1024 };
-
-    const fakeURL = "https://storage.googleapis.com/bucket/x?sig=y";
-    mockGetObjectEntityUploadURL.mockResolvedValue(fakeURL);
-    mockNormalizeObjectEntityPath.mockReturnValue("/objects/uploads/x");
 
     const res = await request(app)
       .post("/storage/uploads/request-url")
@@ -139,7 +120,6 @@ describe("POST /storage/uploads/request-url", () => {
 
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/not allowed/i);
-    expect(mockGetObjectEntityUploadURL).not.toHaveBeenCalled();
   });
 
   it("rejects a request missing required fields", async () => {
@@ -151,14 +131,14 @@ describe("POST /storage/uploads/request-url", () => {
     expect(res.body.error).toBeDefined();
   });
 
-  it("returns 500 when the storage service fails", async () => {
-    mockGetObjectEntityUploadURL.mockRejectedValue(new Error("GCS unavailable"));
+  it("returns 503 when Azure Blob Storage is not set up", async () => {
+    blobConfigured.value = false;
 
     const res = await request(app)
       .post("/storage/uploads/request-url")
       .send(validBody);
 
-    expect(res.status).toBe(500);
-    expect(res.body.error).toMatch(/failed to generate upload url/i);
+    expect(res.status).toBe(503);
+    expect(res.body.error).toMatch(/AZURE_STORAGE/);
   });
 });

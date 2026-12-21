@@ -11,7 +11,6 @@ vi.mock("../../middlewares/requireAuth", () => ({
     next();
   },
 }));
-vi.mock("../../lib/objectStorage", () => ({ ObjectStorageService: class {} }));
 vi.mock("@workspace/db", async importOriginal => ({
   ...await importOriginal<typeof import("@workspace/db")>(), db: { select },
 }));
