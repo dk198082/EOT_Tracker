@@ -1,5 +1,5 @@
 import type { RequestHandler } from "express";
-import { db } from "@workspace/db";
+import { db, type User } from "@workspace/db";
 import { usersTable } from "@workspace/db/schema";
 import { eq } from "drizzle-orm";
 import {
@@ -11,6 +11,16 @@ import {
 
 function createRequireAuth(allowUnassignedRole: boolean): RequestHandler {
   return async (req, res, next) => {
+    // Set only by routes/integrations.ts, after the Quote Configurator's key has been checked and the
+    // Sales user found by email (read-only GET calls). Never set from anything a browser sends.
+    const integrationUser = res.locals.quoteConfiguratorUser as User | undefined;
+    if (integrationUser) {
+      res.locals.actualDbUser = integrationUser;
+      res.locals.simulatedRole = null;
+      res.locals.dbUser = integrationUser;
+      next();
+      return;
+    }
     if (!req.isAuthenticated()) {
       res.status(401).json({ error: "Unauthenticated" });
       return;
