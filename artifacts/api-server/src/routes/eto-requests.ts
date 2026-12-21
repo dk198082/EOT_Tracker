@@ -35,7 +35,7 @@ import { CreateEtoRequestBody, SplitEtoRequestBody, ReassignEtoReviewBody } from
 import type { User } from "@workspace/db";
 import { hasRole, departmentRoles } from "../lib/roles";
 import { parseIntParam } from "../lib/params";
-import { ObjectStorageService } from "../lib/objectStorage";
+import { copyStored, deleteStored } from "../lib/blobStorage";
 import { getSplitFamilyMetadata } from "../lib/splitFamily";
 import { withArchiveMetadata } from "../lib/shared-merge/database";
 import { outputAuthorSelections, outputEnteredAtSelections } from "../lib/output-authors";
@@ -44,7 +44,6 @@ import { personalViewSchema, personalRequestPredicate } from "../lib/personal-re
 import { requestSortSchema, etoRequestOrder } from "../lib/eto-request-sort";
 
 const router = Router();
-const objectStorageService = new ObjectStorageService();
 
 // ---------- helpers ----------
 
@@ -687,7 +686,7 @@ router.post("/:id/split", requireAuth, async (req, res, next) => {
         childRows.push(child);
 
         for (const attachment of sourceAttachments) {
-          const storageKey = await objectStorageService.copyObjectEntity(attachment.storageKey);
+          const storageKey = await copyStored(attachment.storageKey, attachment.filename);
           copiedStorageKeys.push(storageKey);
           await tx.insert(attachmentsTable).values({
             etoRequestId: child.id,
@@ -765,7 +764,7 @@ router.post("/:id/split", requireAuth, async (req, res, next) => {
       await Promise.allSettled(
         copiedStorageKeys.map(async (storageKey) => {
           try {
-            await objectStorageService.deleteObjectEntity(storageKey);
+            await deleteStored(storageKey);
           } catch (cleanupError) {
             req.log.error({ err: cleanupError, storageKey }, "Failed to clean up copied split attachment");
           }

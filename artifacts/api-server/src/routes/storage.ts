@@ -1,4 +1,3 @@
-import { Readable } from 'stream';
 import {
   RequestUploadUrlBody,
   RequestUploadUrlResponse,
@@ -6,8 +5,16 @@ import {
 import { Router, type IRouter, type Request, type Response } from 'express';
 
 import { requireAuth } from '../middlewares/requireAuth';
-import { ObjectStorageService } from '../lib/objectStorage';
-import { recordPendingUpload } from '../lib/pendingUploads';
+import { peekPendingUpload, recordPendingUpload } from '../lib/pendingUploads';
+import {
+  blobNameFor,
+  blobStorageConfigured,
+  BLOB_PREFIX,
+  newAttachmentUpload,
+  safeFileName,
+  uploadStream,
+  UploadTooLargeError,
+} from '../lib/blobStorage';
 import type { User } from '@workspace/db';
 
 const MAX_FILE_SIZE = 50 * 1024 * 1024; // 50 MB
@@ -32,15 +39,13 @@ const ALLOWED_CONTENT_TYPES = new Set([
 ]);
 
 const router: IRouter = Router();
-const objectStorageService = new ObjectStorageService();
 
 /**
  * POST /storage/uploads/request-url
  *
- * Request a presigned URL for file upload, scoped to an ETO request.
- * Records a pending-upload token so attachment creation can verify that
- * the storageKey was minted by this user for this ETO — preventing
- * cross-user key reuse and arbitrary-path injection.
+ * Gives the browser the address to send one file to (this server, which writes it to Azure Blob Storage),
+ * scoped to an ETO request. Records a pending-upload token so attachment creation can verify that the
+ * storageKey was minted by this user for this ETO — preventing cross-user key reuse and arbitrary-path injection.
  */
 router.post(
   '/storage/uploads/request-url',
@@ -68,12 +73,16 @@ router.post(
       return;
     }
 
-    try {
-      const uploadURL = await objectStorageService.getObjectEntityUploadURL();
-      const objectPath = objectStorageService.normalizeObjectEntityPath(uploadURL);
+    if (!blobStorageConfigured()) {
+      res.status(503).json({ error: 'File storage is not set up: the Azure Blob Storage secrets (AZURE_STORAGE_*) are missing.' });
+      return;
+    }
 
-      // Bind this presigned URL to the requesting user and ETO
-      recordPendingUpload(objectPath, {
+    try {
+      const upload = newAttachmentUpload(name);
+
+      // Bind this upload to the requesting user and ETO
+      recordPendingUpload(upload.storageKey, {
         userId: user.id,
         etoRequestId,
         contentType,
@@ -82,61 +91,58 @@ router.post(
 
       res.json(
         RequestUploadUrlResponse.parse({
-          uploadURL,
-          objectPath,
+          uploadURL: `${req.protocol}://${req.get('host')}${upload.uploadPath}`,
+          objectPath: upload.storageKey,
           metadata: { name, size, contentType, etoRequestId },
         }),
       );
     } catch (error) {
-      req.log.error({ err: error }, 'Error generating upload URL');
+      req.log.error({ err: error }, 'Error preparing upload');
       res.status(500).json({ error: 'Failed to generate upload URL' });
     }
   },
 );
 
 /**
- * GET /storage/public-objects/*
+ * PUT /storage/uploads/:uploadId?name=<file name>
  *
- * Serve public assets from PUBLIC_OBJECT_SEARCH_PATHS.
- * These are unconditionally public — no authentication or ACL checks.
- * IMPORTANT: Always provide this endpoint when object storage is set up.
+ * Receives one file (raw body) and writes it to Azure Blob Storage. Only the user the upload was given to may
+ * send it, once, up to the size and with the type they asked for.
  */
-router.get(
-  '/storage/public-objects/*filePath',
+router.put(
+  '/storage/uploads/:uploadId',
+  requireAuth,
   async (req: Request, res: Response) => {
+    const user = res.locals.dbUser as User;
+    const name = typeof req.query.name === 'string' ? req.query.name : '';
+    const storageKey = `${BLOB_PREFIX}eto-attachments/${String(req.params.uploadId)}/${name}`;
+    const pending = name && safeFileName(name) === name && blobNameFor(storageKey) ? peekPendingUpload(storageKey) : null;
+    if (!pending || pending.userId !== user.id) {
+      res.status(400).json({ error: 'Unknown or expired upload — please attach the file again' });
+      return;
+    }
+    const declared = Number(req.get('content-length'));
+    const limit = Math.min(MAX_FILE_SIZE, pending.fileSize);
+    if (Number.isFinite(declared) && declared > limit) {
+      res.status(413).json({ error: 'File is larger than announced' });
+      return;
+    }
     try {
-      const raw = req.params.filePath;
-      const filePath = Array.isArray(raw) ? raw.join('/') : raw;
-      const file = await objectStorageService.searchPublicObject(filePath);
-      if (!file) {
-        res.status(404).json({ error: 'File not found' });
+      const size = await uploadStream(storageKey, req, pending.contentType, limit);
+      res.status(201).json({ ok: true, size });
+    } catch (error) {
+      if (error instanceof UploadTooLargeError) {
+        res.status(413).json({ error: 'File is larger than announced' });
         return;
       }
-
-      const response = await objectStorageService.downloadObject(file);
-
-      res.status(response.status);
-      response.headers.forEach((value, key) => res.setHeader(key, value));
-
-      if (response.body) {
-        const nodeStream = Readable.fromWeb(
-          response.body as ReadableStream<Uint8Array>,
-        );
-        nodeStream.pipe(res);
-      } else {
-        res.end();
+      if ((error as { statusCode?: number }).statusCode === 409) {
+        res.status(409).json({ error: 'This upload was already sent' });
+        return;
       }
-    } catch (error) {
-      req.log.error({ err: error }, 'Error serving public object');
-      res.status(500).json({ error: 'Failed to serve public object' });
+      req.log.error({ err: error }, 'Error storing upload');
+      res.status(500).json({ error: 'Failed to store the file' });
     }
   },
 );
-
-// NOTE: Private object serving (/storage/objects/*) is intentionally omitted.
-// Attachments are accessed exclusively via short-lived signed download URLs
-// generated by GET /api/eto-requests/:id/attachments/:attachmentId/download,
-// which enforces authentication. Direct object streaming would bypass that
-// access control entirely.
 
 export default router;
