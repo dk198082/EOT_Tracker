@@ -4,11 +4,29 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { promisify } from "node:util";
 import { OfficeParser, type SupportedFileType } from "officeparser";
-import {
-  ObjectNotFoundError,
-  ObjectStorageService,
-  type AzureObjectFile,
-} from "./objectStorage";
+import { BlobNotFoundError, downloadStream, storedSize } from "./blobStorage";
+
+/** A stored file as the extractor reads it (size first, then the bytes). */
+interface StoredFile {
+  getMetadata(): Promise<[{ size?: string | number }]>;
+  createReadStream(): NodeJS.ReadableStream & { destroy(error?: Error): void };
+}
+interface FileSource {
+  getObjectEntityFile(storageKey: string): Promise<StoredFile>;
+}
+
+/** Attachments in Azure Blob Storage. */
+const blobFileSource: FileSource = {
+  async getObjectEntityFile(storageKey) {
+    const size = await storedSize(storageKey);
+    if (size === null) throw new BlobNotFoundError();
+    const stream = await downloadStream(storageKey);
+    return {
+      getMetadata: async () => [{ size }],
+      createReadStream: () => stream as NodeJS.ReadableStream & { destroy(error?: Error): void },
+    };
+  },
+};
 
 const MAX_EXTRACT_BYTES = 20 * 1024 * 1024;
 const MAX_SEARCH_CHARS = 500_000;
@@ -81,7 +99,7 @@ async function recognizeImageInSubprocess(buffer: Buffer, extension: string): Pr
   }
 }
 
-async function downloadWithLimit(file: AzureObjectFile): Promise<Buffer> {
+async function downloadWithLimit(file: StoredFile): Promise<Buffer> {
   const [metadata] = await file.getMetadata();
   const trustedSize = Number(metadata.size);
   if (Number.isFinite(trustedSize) && trustedSize > MAX_EXTRACT_BYTES) {
@@ -123,7 +141,7 @@ export async function extractAttachmentText(
     contentType: string | null;
     fileSize: number | null;
   },
-  objectStorageService = new ObjectStorageService(),
+  objectStorageService: FileSource = blobFileSource,
 ): Promise<ExtractionResult> {
   if (attachment.fileSize !== null && attachment.fileSize > MAX_EXTRACT_BYTES) {
     return { status: "unsupported", error: "File exceeds the 20 MB text-extraction limit" };
@@ -169,7 +187,7 @@ export async function extractAttachmentText(
     if (error instanceof UnsupportedExtractionError) {
       return { status: "unsupported", error: error.message };
     }
-    if (error instanceof ObjectNotFoundError) {
+    if (error instanceof BlobNotFoundError) {
       return { status: "failed", error: "Stored object was not found" };
     }
     if (isAbortError(error)) {

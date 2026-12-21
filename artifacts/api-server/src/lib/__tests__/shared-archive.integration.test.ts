@@ -24,15 +24,18 @@ const storage = vi.hoisted(() => ({
   deleteObjectEntity: vi.fn(async () => {}),
   getObjectEntityDownloadURL: vi.fn(async () => "https://example.test/synthetic-download"),
 }));
-vi.mock("../objectStorage", () => ({
-  ObjectStorageService: class {
-    getObjectEntityUploadURL = storage.getObjectEntityUploadURL;
-    deleteObjectEntity = storage.deleteObjectEntity;
-    getObjectEntityDownloadURL = storage.getObjectEntityDownloadURL;
-    normalizeObjectEntityPath = () => "/objects/synthetic-upload";
-  },
-  ObjectNotFoundError: class extends Error {},
-}));
+vi.mock("../blobStorage", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../blobStorage")>();
+  return {
+    ...real,
+    blobStorageConfigured: () => true,
+    deleteStored: storage.deleteObjectEntity,
+    newAttachmentUpload: (name: string) => {
+      void storage.getObjectEntityUploadURL();
+      return real.newAttachmentUpload(name);
+    },
+  };
+});
 
 // Uses only an owned local Unix socket. It never imports an Azure pool, reads
 // credentials, starts the app's role/import jobs, or connects to a live database.

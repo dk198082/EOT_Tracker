@@ -58,59 +58,29 @@ export async function checkAdminConsoleAccess(entraObjectId: string): Promise<Ad
   }
 
   let body: unknown;
-const rawBody = await response.text();
+  try {
+    body = await response.json();
+  } catch {
+    throw new AdminConsoleUnavailableError("invalid_response");
+  }
 
-try {
-  body = JSON.parse(rawBody);
-} catch (error) {
-  console.error("[Admin Console JSON parse failed]", {
-    status: response.status,
-    contentType: response.headers.get("content-type"),
-    responseLength: rawBody.length,
-    error: error instanceof Error ? error.message : "Unknown error",
-  });
+  if (
+    typeof body !== "object" ||
+    body === null ||
+    !("allowed" in body) ||
+    typeof body.allowed !== "boolean" ||
+    !("reason" in body) ||
+    (body.reason !== null && typeof body.reason !== "string") ||
+    !("roles" in body) ||
+    !Array.isArray(body.roles) ||
+    !body.roles.every((role) => typeof role === "string")
+  ) {
+    throw new AdminConsoleUnavailableError("invalid_response");
+  }
 
-  throw new AdminConsoleUnavailableError("invalid_response");
-}
-  
-  const diagnosticBody =
-  typeof body === "object" && body !== null
-    ? body as Record<string, unknown>
-    : null;
-
-// console.log("[Admin Console diagnostic]", {
-//   status: response.status,
-//   contentType: response.headers.get("content-type"),
-//   bodyType: typeof body,
-//   keys: diagnosticBody ? Object.keys(diagnosticBody) : [],
-//   allowedType: typeof diagnosticBody?.allowed,
-//   reasonType: typeof diagnosticBody?.reason,
-//   rolesIsArray: Array.isArray(diagnosticBody?.roles),
-//   rolesItemTypes: Array.isArray(diagnosticBody?.roles)
-//     ? diagnosticBody.roles.map((role) => typeof role)
-//     : [],
-// });
-
-  if (typeof body !== "object" || body === null) {
-  throw new AdminConsoleUnavailableError("invalid_response");
-}
-
-const data = body as Record<string, unknown>;
-
-if (
-  typeof data.allowed !== "boolean" ||
-  (data.reason !== undefined &&
-    data.reason !== null &&
-    typeof data.reason !== "string") ||
-  !Array.isArray(data.roles) ||
-  !data.roles.every((role: unknown) => typeof role === "string")
-) {
-  throw new AdminConsoleUnavailableError("invalid_response");
-}
-
-return {
-  allowed: data.allowed as boolean,
-  reason: (data.reason as string | null | undefined) ?? null,
-  roles: data.roles as string[],
-};
+  return {
+    allowed: body.allowed,
+    reason: body.reason,
+    roles: body.roles,
+  };
 }

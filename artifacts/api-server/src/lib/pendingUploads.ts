@@ -29,7 +29,7 @@ export function recordPendingUpload(objectPath: string, data: Omit<PendingUpload
 }
 
 export type ConsumeResult =
-  | { ok: true; upload: PendingUpload; }
+  | { ok: true }
   | { ok: false; reason: string };
 
 /**
@@ -56,5 +56,12 @@ export function consumePendingUpload(
   if (entry.etoRequestId !== etoRequestId) {
     return { ok: false, reason: 'Upload was minted for a different ETO request' };
   }
-  return { ok: true, upload: entry };
+  return { ok: true };
+}
+
+/** Looks at a pending upload without using it up (the file itself is sent before the attachment is created). */
+export function peekPendingUpload(objectPath: string): PendingUpload | null {
+  const entry = store.get(objectPath);
+  if (!entry || entry.expiresAt < new Date()) return null;
+  return entry;
 }

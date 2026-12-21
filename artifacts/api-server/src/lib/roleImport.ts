@@ -17,7 +17,6 @@ const DEVELOPMENT_ROLE_SNAPSHOT: readonly RoleAssignment[] = [
   { email: "michael.millane@tiniusolsen.com", role: "superuser" },
   { email: "spathak@tiniusolsen.com", role: "sales" },
   { email: "testengineering@tiniusolsen.com", role: "engineering" },
-  { email: "DKumar@tiniusolsen.com", role: "sales" },
 ];
 
 export async function importRoleAssignmentsOnce({
