@@ -65,7 +65,7 @@ export function ReviewAssignmentDefaults({ users, entity }: { users: User[]; ent
                   <Label htmlFor={`default-engineer-${entity}`} required>Engineering default user</Label>
                   <select id={`default-engineer-${entity}`} value={selection.engineeringUserId ?? ""}
                     onChange={(e) => setSelection({ ...selection, engineeringUserId: e.target.value ? Number(e.target.value) : null })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/30">
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#00523D]/30">
                     <option value="" disabled>Select an Engineering user</option>
                     {engineers.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
                   </select>
@@ -74,7 +74,7 @@ export function ReviewAssignmentDefaults({ users, entity }: { users: User[]; ent
                   <Label htmlFor={`default-production-${entity}`} required>Production default user</Label>
                   <select id={`default-production-${entity}`} value={selection.productionUserId ?? ""}
                     onChange={(e) => setSelection({ ...selection, productionUserId: e.target.value ? Number(e.target.value) : null })}
-                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/30">
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#00523D]/30">
                     <option value="" disabled>Select a Production user</option>
                     {productionUsers.map((u) => <option key={u.id} value={u.id}>{u.name} ({u.email})</option>)}
                   </select>
@@ -90,7 +90,7 @@ export function ReviewAssignmentDefaults({ users, entity }: { users: User[]; ent
                     productionUserId: data.productionUserId,
                   })}>Discard changes</Button>
                 )}
-                <Button type="submit" disabled={!valid || !changed || update.isPending} className="bg-[#1E3A5F] hover:bg-[#162d4a] text-white">
+                <Button type="submit" disabled={!valid || !changed || update.isPending} className="bg-[#00523D] hover:bg-[#003D2D] text-white">
                   {update.isPending ? "Saving…" : "Save defaults"}
                 </Button>
               </div>

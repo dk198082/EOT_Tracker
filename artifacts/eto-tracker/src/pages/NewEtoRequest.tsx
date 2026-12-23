@@ -51,7 +51,7 @@ const DISPLACEMENT_UNIT_OPTIONS = ["mm", "in"] as const;
 
 const schema = z.object({
   customerName: z.string().min(1, "Customer name is required"),
-  quoteNumber: z.string().min(1, "Quote number is required"),
+  quoteNumber: z.string().min(1, "Proposal number is required"),
   distributor: z.enum(DISTRIBUTOR_OPTIONS, { required_error: "Please select Yes or No" }),
   requestType: z.enum(REQUEST_TYPE_OPTIONS, { required_error: "Request type is required" }),
   machineType: z.enum(MACHINE_TYPE_OPTIONS, { required_error: "System type is required" }),
@@ -264,13 +264,14 @@ export default function NewEtoRequest() {
         </p>
       )}
       {/* Header */}
-      <div className="flex items-center gap-3">
-        <Link href="/eto-requests" className="text-slate-500 hover:text-slate-700 transition-colors">
-          <ArrowLeft className="h-5 w-5" />
+      <div className="border-b border-[#E2E5E1] pb-5 space-y-2">
+        <Link href="/eto-requests" className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6963] hover:text-[#111D18] transition-colors">
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to ETO Requests
         </Link>
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">New ETO Request</h1>
-          <p className="text-slate-500 text-sm mt-1">Save a draft. An ETO number is assigned when you submit it to ART Review.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#111D18]">New ETO Request</h1>
+          <p className="text-[#5C6963] text-xs mt-1">Save a draft. An ETO number is assigned when you submit it to ART Review.</p>
         </div>
       </div>
 
@@ -280,7 +281,7 @@ export default function NewEtoRequest() {
         <Card>
           <CardHeader>
             <CardTitle className="text-base font-semibold text-slate-800">
-              Customer &amp; Quote Information
+              Customer &amp; Proposal Information
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -292,7 +293,7 @@ export default function NewEtoRequest() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="quoteNumber">Quote Number <RequiredMark /></Label>
+              <Label htmlFor="quoteNumber">Proposal Number <RequiredMark /></Label>
               <Input id="quoteNumber" {...register("quoteNumber")} />
               <FieldError msg={errors.quoteNumber?.message} />
             </div>
@@ -621,12 +622,12 @@ export default function NewEtoRequest() {
               className={cn(
                 "w-full flex flex-col items-center justify-center gap-1.5 rounded-lg border-2 border-dashed px-4 py-6 text-sm transition-colors cursor-pointer select-none",
                 isDragOver
-                  ? "border-[#1E3A5F] bg-blue-50"
+                  ? "border-[#00523D] bg-[#00523D]/5"
                   : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
               )}
             >
-              <UploadCloud className={cn("h-6 w-6 transition-colors", isDragOver ? "text-[#1E3A5F]" : "text-slate-400")} />
-              <span className={cn("font-medium transition-colors", isDragOver ? "text-[#1E3A5F]" : "text-slate-600")}>
+              <UploadCloud className={cn("h-6 w-6 transition-colors", isDragOver ? "text-[#00523D]" : "text-slate-400")} />
+              <span className={cn("font-medium transition-colors", isDragOver ? "text-[#00523D]" : "text-slate-600")}>
                 {isDragOver ? "Drop files here" : "Drag & drop files, or click to browse"}
               </span>
               <span className="text-xs text-slate-400">Any file type · up to 50 MB each</span>
@@ -644,7 +645,7 @@ export default function NewEtoRequest() {
           <Button
             type="submit"
             disabled={isSubmitting || identityLoading || !!identityError}
-            className="bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="bg-[#00523D] hover:bg-[#003D2D] text-white"
           >
             {isSubmitting && <Loader2 className="h-4 w-4 mr-2 animate-spin" />}
             {isSubmitting

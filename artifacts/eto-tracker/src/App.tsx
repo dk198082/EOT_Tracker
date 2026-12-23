@@ -19,15 +19,18 @@ const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 function SignInPage() {
   const { login } = useAuth();
+  // Links from the Quote Configurator come back to the same page after sign-in; others go home as before.
+  const fromQuoteConfigurator = new URLSearchParams(window.location.search).get("source") === "quote-configurator";
+  const signIn = () => (fromQuoteConfigurator ? login(window.location.pathname + window.location.search) : login());
 
   return (
-    <div className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-4">
+    <div className="flex min-h-[100dvh] items-center justify-center bg-[#F5F6F4] px-4">
       <div className="text-center">
         <p className="mb-4 text-slate-600">Sign in to ETO Tracker to access your queue.</p>
         <button
           type="button"
-          onClick={login}
-          className="rounded-lg bg-[#1E3A5F] px-6 py-3 font-medium text-white transition-colors hover:bg-[#162d4a]"
+          onClick={signIn}
+          className="rounded-lg bg-[#00523D] px-6 py-3 font-medium text-white transition-colors hover:bg-[#003D2D]"
         >
           Sign In
         </button>
@@ -52,18 +55,21 @@ function HomeRedirect() {
   }
 
   return (
-    <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-6 bg-slate-50 p-8">
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-6 bg-[#F5F6F4] p-8">
       <div className="flex items-center gap-3">
         <img src={`${basePath}/logo.svg`} alt="ETO Tracker" className="h-12" />
-        <span className="text-2xl font-bold text-slate-900">ETO Tracker</span>
+        <div className="flex flex-col">
+          <span className="text-2xl font-bold text-[#111D18]">ETO Tracker</span>
+          <span className="text-[11px] font-medium tracking-[0.14em] text-[#5C6963] uppercase">Tinius Olsen</span>
+        </div>
       </div>
       <p className="max-w-sm text-center text-slate-500">
         Engineer-To-Order request tracking for your test lab. Sign in to access your queue.
       </p>
       <button
         type="button"
-        onClick={login}
-        className="rounded-lg bg-[#1E3A5F] px-6 py-3 font-medium text-white transition-colors hover:bg-[#162d4a]"
+        onClick={() => login()}
+        className="rounded-lg bg-[#00523D] px-6 py-3 font-medium text-white transition-colors hover:bg-[#003D2D]"
       >
         Sign In
       </button>

@@ -102,7 +102,7 @@ export function DesignFormulaSettings({ entity }: { entity: "TOUS" | "TOUK" }) {
         {!valid && <p className="text-sm text-red-600">Enter a rate greater than 0 (up to 1 billion), 1–168 hours per week, and a capacity factor from 0.01 to 1.</p>}
         <div className="flex justify-end gap-2">
           {changed && <Button type="button" variant="outline" onClick={() => setForm({ hourlyRate: moneyInputValue(data.hourlyRate), hoursPerWeek: data.hoursPerWeek, capacityFactor: data.capacityFactor })}>Discard changes</Button>}
-          <Button type="submit" disabled={!valid || !changed || update.isPending} className="bg-[#1E3A5F] hover:bg-[#162d4a] text-white">
+          <Button type="submit" disabled={!valid || !changed || update.isPending} className="bg-[#00523D] hover:bg-[#003D2D] text-white">
             {update.isPending ? "Saving…" : "Save formula"}
           </Button>
         </div>

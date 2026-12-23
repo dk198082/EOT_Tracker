@@ -47,7 +47,7 @@ export function ArtReviewOutput({ eto, reviewStepDates, canEdit, onSaved }: {
           </Button>}
           {editing && canEditEngineer && <div className="flex gap-2">
             <Button variant="outline" size="sm" disabled={isPending} onClick={() => setEditing(false)}>Cancel</Button>
-            <Button size="sm" className="bg-[#1E3A5F] text-white hover:bg-[#162d4a]" disabled={isPending || usersLoading || usersError} onClick={save}>
+            <Button size="sm" className="bg-[#00523D] text-white hover:bg-[#003D2D]" disabled={isPending || usersLoading || usersError} onClick={save}>
               {isPending && <Loader2 className="mr-1 h-3 w-3 animate-spin" />}Save
             </Button>
           </div>}

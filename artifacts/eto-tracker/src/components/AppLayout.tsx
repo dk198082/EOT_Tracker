@@ -39,8 +39,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { data: me, isLoading: isMeLoading, isError: isMeError } = useGetMe();
   const effectiveRole = me?.role ?? "";
   const canCreateRequest = effectiveRole === "sales" || effectiveRole === "superuser";
-  const isEmbedded =
-    typeof window !== "undefined" && window.self !== window.top;
 
   const navItems = [
     dashboardNavItem,
@@ -70,7 +68,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (isMeLoading) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-6">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#F5F6F4] px-6">
         <p className="text-sm text-slate-500">Checking your ETO access…</p>
       </main>
     );
@@ -78,7 +76,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (isMeError || !me) {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-6">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#F5F6F4] px-6">
         <section className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <h1 className="text-xl font-semibold text-slate-900">Unable to verify ETO access</h1>
           <p className="mt-3 text-sm leading-6 text-slate-600">
@@ -94,7 +92,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
 
   if (me.role === "none") {
     return (
-      <main className="flex min-h-[100dvh] items-center justify-center bg-slate-50 px-6">
+      <main className="flex min-h-[100dvh] items-center justify-center bg-[#F5F6F4] px-6">
         <section className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
           <img
             src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/logo.svg`}
@@ -117,26 +115,28 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   }
 
   const sidebarContent = (collapsed = false) => (
-    
     <>
         <div className={`border-b border-white/10 ${collapsed ? "p-3" : "p-5"}`}>
           <div className={`flex items-center ${collapsed ? "flex-col gap-3" : "justify-between gap-1"}`}>
           <div className="flex items-center gap-3">
             <img src={`${import.meta.env.BASE_URL.replace(/\/$/, "")}/logo-light.svg`} alt="" className="h-8 w-8" />
-            <span className={collapsed ? "sr-only" : "whitespace-nowrap text-white font-bold text-lg"}>ETO Tracker</span>
+            <div className={collapsed ? "sr-only" : "flex flex-col leading-tight"}>
+              <span className="whitespace-nowrap text-white font-bold text-base">ETO Tracker</span>
+              <span className="whitespace-nowrap text-[10px] font-medium tracking-[0.14em] text-[#7DA698] uppercase">Tinius Olsen</span>
+            </div>
           </div>
           <button type="button"
             onClick={() => changeSidebarCollapsed(!collapsed)}
             aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
             aria-expanded={!collapsed}
             title={collapsed ? "Expand navigation" : "Collapse navigation"}
-            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded text-slate-300 hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 md:inline-flex"
+            className="hidden h-7 w-7 shrink-0 items-center justify-center rounded text-[#9BB8AE] hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4FB89A] md:inline-flex"
             data-testid="toggle-sidebar">
             {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
           </button>
           </div>
         </div>
-        <nav aria-label="Main navigation" className={`flex-1 space-y-1 ${collapsed ? "p-2" : "p-4"}`}>
+        <nav aria-label="Main navigation" className={`flex-1 space-y-1 ${collapsed ? "p-2" : "p-3"}`}>
           {navItems.map(({ href, label, icon: Icon }) => {
             const active = href === "/eto-requests"
               ? location === href
@@ -152,8 +152,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                 onClick={() => setMobileMenuOpen(false)}
                 className={`flex items-center gap-3 ${collapsed ? "justify-center px-0" : "px-3"} py-2.5 rounded-lg text-sm font-medium transition-colors ${
                   active
-                    ? "bg-[#E8A020]/20 text-amber-200"
-                    : "text-slate-300 hover:bg-white/10 hover:text-white"
+                    ? "bg-[#00523D] text-white"
+                    : "text-[#B8CCC4] hover:bg-white/10 hover:text-white"
                 }`}
               >
                 <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
@@ -166,13 +166,13 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           {me?.canSimulateRoles && collapsed && (
             <button type="button" onClick={() => changeSidebarCollapsed(false)}
               title="View as role" aria-label="Expand navigation to change simulated role"
-              className="mb-3 flex h-10 w-full items-center justify-center rounded-lg text-amber-200 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300">
+              className="mb-3 flex h-10 w-full items-center justify-center rounded-lg text-[#6EE7B7] hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4FB89A]">
               <Eye className="h-5 w-5" aria-hidden="true" />
             </button>
           )}
           {me?.canSimulateRoles && !collapsed && (
             <div className="mb-4 rounded-lg border border-white/15 bg-white/5 p-3">
-              <label className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-amber-200">
+              <label className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#6EE7B7]">
                 <Eye className="h-3.5 w-3.5" />
                 View as role
               </label>
@@ -189,37 +189,34 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
                   <SelectItem value="eng-prod">Eng/Prod</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="mt-2 text-[11px] leading-4 text-slate-400">
+              <p className="mt-2 text-[11px] leading-4 text-[#8EB0A4]">
                 Uses the selected role&apos;s real permissions.
               </p>
             </div>
           )}
-          {collapsed && <div className="mb-3 flex justify-center text-slate-300"
+          {collapsed && <div className="mb-3 flex justify-center text-[#B8CCC4]"
             title={`${[user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email || "Account"} · ${ROLE_LABELS[me.role] ?? me.role}`}
             role="img" aria-label={`Account role: ${ROLE_LABELS[me.role] ?? me.role}`}>
             <CircleUserRound className="h-5 w-5" aria-hidden="true" />
           </div>}
-          <div className={collapsed ? "sr-only" : "text-slate-300 text-sm mb-3"}>
+          <div className={collapsed ? "sr-only" : "text-[#B8CCC4] text-sm mb-3"}>
+            <div className="text-[11px] text-[#7DA698]">Signed in as</div>
             <div className="font-medium text-white truncate">
               {[user?.firstName, user?.lastName].filter(Boolean).join(" ") || user?.email}
             </div>
-            <div className="text-slate-400 capitalize text-xs mt-0.5">
+            <div className="text-[#8EB0A4] capitalize text-xs mt-0.5">
               {ROLE_LABELS[me?.role ?? ""] ?? me?.role ?? ""}
             </div>
           </div>
-
-          {!isEmbedded && (
-              <button
-                type="button"
-                onClick={handleLogout}
-                title={collapsed ? "Sign out" : undefined}
-                aria-label="Sign out"
-                className={`flex items-center gap-2 rounded text-slate-400 hover:text-white text-sm transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 ${collapsed ? "h-10 justify-center hover:bg-white/10" : ""}`}
-              >
-                <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className={collapsed ? "sr-only" : undefined}>Sign out</span>
-              </button>
-            )}
+          <button
+            type="button"
+            onClick={handleLogout}
+            title={collapsed ? "Sign out" : undefined}
+            aria-label="Sign out"
+            className={`flex items-center gap-2 rounded text-[#8EB0A4] hover:text-white text-sm transition-colors w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4FB89A] ${collapsed ? "h-10 justify-center hover:bg-white/10" : ""}`}
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" /><span className={collapsed ? "sr-only" : undefined}>Sign out</span>
+          </button>
         </div>
     </>
   );
@@ -227,12 +224,12 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-[100dvh]">
       <UserSync />
-      <aside className={`hidden md:flex bg-[#1E3A5F] flex-col shrink-0 transition-[width] duration-200 motion-reduce:transition-none ${sidebarCollapsed ? "w-[72px]" : "w-64"}`}>
+      <aside className={`hidden md:flex bg-[#00291D] flex-col shrink-0 transition-[width] duration-200 motion-reduce:transition-none ${sidebarCollapsed ? "w-[72px]" : "w-64"}`}>
         {sidebarContent(sidebarCollapsed)}
       </aside>
       {/* Main content */}
-      <main className="flex-1 min-w-0 bg-slate-50 overflow-auto">
-        <div className="md:hidden flex items-center gap-3 border-b bg-[#1E3A5F] px-4 py-3 text-white">
+      <main className="flex-1 min-w-0 bg-[#F5F6F4] overflow-auto">
+        <div className="md:hidden flex items-center gap-3 border-b border-white/10 bg-[#00291D] px-4 py-3 text-white">
           <Sheet open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
             <SheetTrigger asChild>
               <Button variant="ghost" size="icon" aria-label="Open navigation"
@@ -241,7 +238,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               </Button>
             </SheetTrigger>
             <SheetContent side="left"
-              className="w-64 max-w-[85vw] p-0 gap-0 border-none bg-[#1E3A5F] flex flex-col overflow-y-auto [&>button]:text-white">
+              className="w-64 max-w-[85vw] p-0 gap-0 border-none bg-[#00291D] flex flex-col overflow-y-auto [&>button]:text-white">
               <SheetTitle className="sr-only">ETO Tracker navigation</SheetTitle>
               <SheetDescription className="sr-only">Navigate the app and manage your session.</SheetDescription>
               {sidebarContent()}

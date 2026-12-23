@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AdminConsoleUnavailableError, checkAdminConsoleAccess } from "../admin-console-access";
+import { AdminConsoleUnavailableError, checkAdminConsoleAccess, listAdminConsoleAppUsers } from "../admin-console-access";
 
 const fetchMock = vi.fn();
 
@@ -85,5 +85,25 @@ describe("Admin Console access check", () => {
     await expect(checkAdminConsoleAccess("id")).rejects.toMatchObject({
       kind: "invalid_response",
     });
+  });
+});
+
+describe("Admin Console app users", () => {
+  it("lists the people assigned to the registered app", async () => {
+    const users = [{ entraObjectId: "oid", name: "Jane", email: "jane@example.test" }];
+    configure();
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ app: "ETO", users })));
+    await expect(listAdminConsoleAppUsers()).resolves.toEqual(users);
+    const [url, options] = fetchMock.mock.calls[0];
+    expect(String(url)).toBe("https://console.example.test/api/app-users?app=ETO");
+    expect(options.headers["X-API-Key"]).toBe("synthetic-test-api-key");
+  });
+
+  it("rejects an error or malformed list", async () => {
+    configure();
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 404 }));
+    await expect(listAdminConsoleAppUsers()).rejects.toMatchObject({ kind: "request_failed" });
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ users: [{ name: "x" }] })));
+    await expect(listAdminConsoleAppUsers()).rejects.toMatchObject({ kind: "invalid_response" });
   });
 });

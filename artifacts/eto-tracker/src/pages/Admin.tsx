@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { RequiredMark } from "@/components/RequiredMark";
 import {
   useGetMe,
@@ -6,6 +7,7 @@ import {
   useUpdateUserRole,
   useCreateUser,
   useDeleteUser,
+  syncAdminConsoleUsers,
 } from "@workspace/api-client-react";
 import { useToast } from "@/hooks/use-toast";
 import { RefreshCw, Shield, User as UserIcon, UserPlus, Trash2, X } from "lucide-react";
@@ -83,7 +85,7 @@ function AddUserDialog({ onClose, onCreated }: AddUserDialogProps) {
       >
         <div className="flex items-center justify-between mb-5">
           <div className="flex items-center gap-2">
-            <UserPlus className="h-5 w-5 text-[#1E3A5F]" />
+            <UserPlus className="h-5 w-5 text-[#00523D]" />
             <h2 className="text-lg font-semibold text-slate-900">Add User</h2>
           </div>
           <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors">
@@ -104,7 +106,7 @@ function AddUserDialog({ onClose, onCreated }: AddUserDialogProps) {
               value={form.name}
               onChange={(e) => { setForm(f => ({ ...f, name: e.target.value })); setErrors(er => ({ ...er, name: undefined })); }}
               placeholder="Jane Smith"
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/30 focus:border-[#1E3A5F]"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#00523D]/30 focus:border-[#00523D]"
             />
             {errors.name && <p className="text-xs text-red-500 mt-1">{errors.name}</p>}
           </div>
@@ -116,7 +118,7 @@ function AddUserDialog({ onClose, onCreated }: AddUserDialogProps) {
               value={form.email}
               onChange={(e) => { setForm(f => ({ ...f, email: e.target.value })); setErrors(er => ({ ...er, email: undefined })); }}
               placeholder="jane@company.com"
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/30 focus:border-[#1E3A5F]"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#00523D]/30 focus:border-[#00523D]"
             />
             {errors.email && <p className="text-xs text-red-500 mt-1">{errors.email}</p>}
           </div>
@@ -126,7 +128,7 @@ function AddUserDialog({ onClose, onCreated }: AddUserDialogProps) {
             <select
               value={form.role}
               onChange={(e) => setForm(f => ({ ...f, role: e.target.value as Role }))}
-              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/30 focus:border-[#1E3A5F]"
+              className="w-full border border-slate-200 rounded-lg px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#00523D]/30 focus:border-[#00523D]"
             >
               {ROLES.map((r) => (
                 <option key={r} value={r}>{ROLE_LABELS[r]}</option>
@@ -145,7 +147,7 @@ function AddUserDialog({ onClose, onCreated }: AddUserDialogProps) {
             <button
               type="submit"
               disabled={createUser.isPending}
-              className="flex-1 bg-[#1E3A5F] text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-[#162d4a] transition-colors disabled:opacity-50"
+              className="flex-1 bg-[#00523D] text-white rounded-lg px-4 py-2 text-sm font-medium hover:bg-[#003D2D] transition-colors disabled:opacity-50"
             >
               {createUser.isPending ? "Adding…" : "Add User"}
             </button>
@@ -170,7 +172,8 @@ function DeleteConfirm({ userName, onConfirm, onCancel, isPending }: DeleteConfi
         <h2 className="text-base font-semibold text-slate-900 mb-2">Remove user?</h2>
         <p className="text-sm text-slate-500 mb-5">
           This will remove <strong>{userName}</strong> from the system. Any ETO records they created or
-          are assigned to will remain intact.
+          are assigned to will remain intact. If they are still assigned to ETO in the Admin Console,
+          they will be added back with no role.
         </p>
         <div className="flex gap-3">
           <button onClick={onCancel} className="flex-1 border border-slate-200 text-slate-600 rounded-lg px-4 py-2 text-sm font-medium hover:bg-slate-50 transition-colors">
@@ -206,6 +209,27 @@ export default function Admin() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
 
   const isAdmin = me?.role === "admin" || me?.role === "superuser";
+
+  // Add anyone newly assigned to ETO in the Admin Console: on opening this page,
+  // on returning to its tab, and on Refresh.
+  const consoleSync = useQuery({
+    queryKey: ["admin-console-user-sync"],
+    enabled: isAdmin,
+    staleTime: 0,
+    retry: false,
+    queryFn: async () => {
+      const result = await syncAdminConsoleUsers();
+      if (result.added.length > 0) {
+        await refetch();
+        toast({
+          title: result.added.length === 1 ? "1 user added from the Admin Console" : `${result.added.length} users added from the Admin Console`,
+          description: `Assign an ETO role to: ${result.added.join(", ")}`,
+        });
+      }
+      return result;
+    },
+  });
+  const refreshing = usersRefreshing || consoleSync.isFetching;
 
   if (meLoading || usersLoading) {
     return (
@@ -287,30 +311,42 @@ export default function Admin() {
         <div className="mb-6 flex items-start justify-between">
           <div>
             <div className="flex items-center gap-2 mb-1">
-              <Shield className="h-5 w-5 text-[#1E3A5F]" />
+              <Shield className="h-5 w-5 text-[#00523D]" />
               <h2 className="text-xl font-bold text-slate-900">User Management</h2>
             </div>
-            <p className="text-slate-500 text-sm">Assign roles and manage who has access to ETO Tracker.</p>
+            <p className="text-slate-500 text-sm">People assigned to ETO in the Admin Console are added here automatically. Assign their ETO role below.</p>
           </div>
           <div className="flex items-center gap-2">
             <button
-              onClick={() => refetch()}
-              disabled={usersRefreshing}
+              onClick={() => { refetch(); consoleSync.refetch(); }}
+              disabled={refreshing}
               className="flex items-center gap-2 border border-slate-200 bg-white text-slate-600 text-sm font-medium px-3 py-2 rounded-lg hover:bg-slate-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               aria-label="Refresh user management table"
             >
-              <RefreshCw className={`h-4 w-4 ${usersRefreshing ? "animate-spin" : ""}`} />
-              {usersRefreshing ? "Refreshing…" : "Refresh"}
+              <RefreshCw className={`h-4 w-4 ${refreshing ? "animate-spin" : ""}`} />
+              {refreshing ? "Refreshing…" : "Refresh"}
             </button>
             <button
               onClick={() => setShowAddDialog(true)}
-              className="flex items-center gap-2 bg-[#1E3A5F] text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-[#162d4a] transition-colors"
+              className="flex items-center gap-2 bg-[#00523D] text-white text-sm font-medium px-4 py-2 rounded-lg hover:bg-[#003D2D] transition-colors"
             >
               <UserPlus className="h-4 w-4" />
               Add User
             </button>
           </div>
         </div>
+
+        {consoleSync.isError && (
+          <p role="alert" className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            Couldn't check the Admin Console for newly assigned users, so some may be missing from this list. Use Refresh to try again.
+          </p>
+        )}
+        {!!consoleSync.data?.notLinked.length && (
+          <p className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+            Not added, because they have no Microsoft Entra link in the Admin Console and can't sign in: {consoleSync.data.notLinked.join(", ")}.
+            Delete them there and add them again using the Entra search.
+          </p>
+        )}
 
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
           <table className="w-full text-sm">
@@ -330,7 +366,7 @@ export default function Admin() {
                   <tr key={u.id} className="border-b border-slate-50 last:border-0 hover:bg-slate-50/50 transition-colors">
                     <td className="px-5 py-3">
                       <div className="flex items-center gap-2">
-                        <div className="h-7 w-7 rounded-full bg-[#1E3A5F]/10 flex items-center justify-center text-[#1E3A5F] shrink-0">
+                        <div className="h-7 w-7 rounded-full bg-[#00523D]/10 flex items-center justify-center text-[#00523D] shrink-0">
                           <UserIcon className="h-4 w-4" />
                         </div>
                         <div>
@@ -354,7 +390,7 @@ export default function Admin() {
                           disabled={savingId === u.id || u.id === me?.id}
                           title={u.id === me?.id ? "You cannot change your own role" : undefined}
                           onChange={(e) => handleRoleChange(u.id, e.target.value)}
-                          className="text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#1E3A5F]/30 focus:border-[#1E3A5F] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                          className="text-sm border border-slate-200 rounded-lg px-2.5 py-1.5 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-[#00523D]/30 focus:border-[#00523D] disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                         >
                           {ROLES.map((r) => (
                             <option key={r} value={r}>{ROLE_LABELS[r]}</option>

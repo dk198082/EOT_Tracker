@@ -7,6 +7,8 @@ import { SyncUserBody } from "@workspace/api-zod";
 import type { User } from "@workspace/db";
 import { isAdminLike, SUPERUSER_ROLE, UNASSIGNED_ROLE, matchesRole, departmentRoles } from "../lib/roles";
 import { upsertLocalUser } from "../lib/localUser";
+import { AdminConsoleUnavailableError } from "../lib/admin-console-access";
+import { syncAdminConsoleUsers } from "../lib/adminConsoleUserSync";
 
 const router = Router();
 // getTableName alone drops the schema. Raw transactional SQL must qualify it.
@@ -153,6 +155,26 @@ router.post("/sync", async (req, res, next) => {
       createdAt: finalUser.createdAt,
     });
   } catch (err) {
+    next(err);
+  }
+});
+
+/** POST /api/users/sync-admin-console — add people assigned to ETO in the Admin Console (admin only) */
+router.post("/sync-admin-console", requireAuth, async (req, res, next) => {
+  const actor = res.locals.dbUser as User;
+  if (!isAdminLike(actor.role)) {
+    res.status(403).json({ error: "Admin access required" });
+    return;
+  }
+
+  try {
+    res.json(await syncAdminConsoleUsers());
+  } catch (err) {
+    if (err instanceof AdminConsoleUnavailableError) {
+      req.log?.warn({ adminConsoleCheck: err.kind }, "Admin Console user sync failed");
+      res.status(503).json({ error: "The Admin Console could not be reached" });
+      return;
+    }
     next(err);
   }
 });

@@ -35,7 +35,7 @@ export function CalculatedLeadTime({ times }: { times: ReviewLeadTimes }) {
       </div>
       <p className="text-xs text-slate-500">
         {total
-          ? `Design + Procurement + Assembly. Generate Quote starts at ${total.roundedWeeks} weeks, rounded up to a whole week.`
+          ? `Design + Procurement + Assembly. Generate ETO Proposal starts at ${total.roundedWeeks} weeks, rounded up to a whole week.`
           : error ? "Could not load review lead times."
             : loading ? "Loading review lead times…"
               : "All three lead times must be recorded as numeric weeks to calculate the total."}

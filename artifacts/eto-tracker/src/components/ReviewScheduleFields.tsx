@@ -111,7 +111,7 @@ export function ReviewScheduleFields({
       </div>
       <div className="border-t pt-3" aria-live="polite">
         <p className="text-xs font-medium text-slate-500">Due Date</p>
-        <p className="mt-1 text-sm font-semibold text-[#1E3A5F]">
+        <p className="mt-1 text-sm font-semibold text-[#00523D]">
           {dueDate ? formatCalendarDate(dueDate) : "Enter valid review durations"}
         </p>
         <p className="mt-1 text-xs text-slate-500">

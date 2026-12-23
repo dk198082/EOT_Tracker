@@ -12,10 +12,10 @@ export class AdminConsoleUnavailableError extends Error {
 }
 
 /**
- * Authorization is a fail-closed gate. The API key stays server-side and is
- * never included in errors, logs, or browser responses.
+ * Server-to-server read from the Admin Console. The API key stays server-side
+ * and is never included in errors, logs, or browser responses.
  */
-export async function checkAdminConsoleAccess(entraObjectId: string): Promise<AdminConsoleAccess> {
+async function getFromAdminConsole(path: string, params: Record<string, string>): Promise<unknown> {
   const baseUrl = process.env.ADMIN_CONSOLE_URL?.trim();
   const apiKey = process.env.ADMIN_CONSOLE_API_KEY;
   const appName = process.env.ADMIN_CONSOLE_APP_NAME?.trim();
@@ -25,7 +25,7 @@ export async function checkAdminConsoleAccess(entraObjectId: string): Promise<Ad
 
   let endpoint: URL;
   try {
-    endpoint = new URL(`${baseUrl.replace(/\/+$/, "")}/api/access-check`);
+    endpoint = new URL(`${baseUrl.replace(/\/+$/, "")}/api/${path}`);
     if (endpoint.protocol !== "https:") {
       throw new Error("HTTPS is required");
     }
@@ -33,7 +33,7 @@ export async function checkAdminConsoleAccess(entraObjectId: string): Promise<Ad
     throw new AdminConsoleUnavailableError("not_configured");
   }
 
-  endpoint.searchParams.set("entraObjectId", entraObjectId);
+  for (const [name, value] of Object.entries(params)) endpoint.searchParams.set(name, value);
   endpoint.searchParams.set("app", appName);
 
   let response: Response;
@@ -57,12 +57,16 @@ export async function checkAdminConsoleAccess(entraObjectId: string): Promise<Ad
     throw new AdminConsoleUnavailableError("request_failed");
   }
 
-  let body: unknown;
   try {
-    body = await response.json();
+    return await response.json();
   } catch {
     throw new AdminConsoleUnavailableError("invalid_response");
   }
+}
+
+/** Authorization is a fail-closed gate. */
+export async function checkAdminConsoleAccess(entraObjectId: string): Promise<AdminConsoleAccess> {
+  const body = await getFromAdminConsole("access-check", { entraObjectId });
 
   if (
     typeof body !== "object" ||
@@ -83,4 +87,31 @@ export async function checkAdminConsoleAccess(entraObjectId: string): Promise<Ad
     reason: body.reason,
     roles: body.roles,
   };
+}
+
+export interface AdminConsoleAppUser {
+  /** Null when the person was added to the Admin Console without an Entra link. */
+  entraObjectId: string | null;
+  name: string;
+  email: string;
+}
+
+/** Active people assigned to this app in the Admin Console. */
+export async function listAdminConsoleAppUsers(): Promise<AdminConsoleAppUser[]> {
+  const body = await getFromAdminConsole("app-users", {});
+  const users = typeof body === "object" && body !== null && "users" in body ? body.users : undefined;
+  if (!Array.isArray(users) || !users.every(isAppUser)) {
+    throw new AdminConsoleUnavailableError("invalid_response");
+  }
+  return users.map(({ entraObjectId, name, email }) => ({ entraObjectId, name, email }));
+}
+
+function isAppUser(value: unknown): value is AdminConsoleAppUser {
+  if (typeof value !== "object" || value === null) return false;
+  const user = value as Record<string, unknown>;
+  return (
+    (user.entraObjectId === null || typeof user.entraObjectId === "string") &&
+    typeof user.name === "string" &&
+    typeof user.email === "string"
+  );
 }

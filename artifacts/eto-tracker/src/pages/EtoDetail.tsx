@@ -74,7 +74,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ArrowLeft, MessageSquare, Paperclip, Clock, Loader2, Download, Trash2, ExternalLink, Pencil, GitBranch } from "lucide-react";
+import { ArrowLeft, MessageSquare, Paperclip, Clock, Loader2, Download, Trash2, ExternalLink, Pencil, GitBranch, Printer } from "lucide-react";
+import { printEtoRequestSummary } from "@/lib/print-eto-summary";
 import { StageProgressBar, transitionDecisionLabel } from "@/components/StageProgressBar";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDistanceToNow, format } from "date-fns";
@@ -127,6 +128,17 @@ export default function EtoDetail({ id }: EtoDetailProps) {
   const canViewDepartmentOutputs = Boolean(userRole) && userRole !== "sales";
 
   // Conditional output queries
+  const showArtOutput = Boolean(
+    eto?.archived ||
+    eto?.artReviewAcceptedDate ||
+    eto?.artReviewEnteredAt ||
+    (transitions?.some((transition) =>
+      transition.decision === "approve-engineering" ||
+      transition.decision === "approve-production" ||
+      transition.decision === "final-approve"
+    ) ?? false) ||
+    (eto ? ["engineering-review", "production-review", "art-final-review", "quoted", "won", "lost", "closed"].includes(eto.stage) : false)
+  );
   const showEngOutput = canViewDepartmentOutputs && (eto?.archived || (transitions?.some(
     (transition) => transition.decision === "engineering-quote-ready",
   ) ?? false));
@@ -257,20 +269,41 @@ export default function EtoDetail({ id }: EtoDetailProps) {
 
   const reviewStepDates = calculateReviewStepDates(eto, transitions ?? []);
 
+  function handlePrintSummary() {
+    if (!eto) return;
+    printEtoRequestSummary({
+      eto,
+      artFinalOutput,
+      engineeringOutput: engOutput,
+      productionOutput: prodOutput,
+      showDepartmentOutputs: canViewDepartmentOutputs,
+    });
+  }
+
   return (
     <div className="p-4 sm:p-6 space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-3">
+      <div className="border-b border-[#E2E5E1] pb-5 space-y-2">
         <button
+          type="button"
           onClick={() => navigate("/eto-requests")}
-          className="text-slate-500 hover:text-slate-700 transition-colors"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#5C6963] hover:text-[#111D18] transition-colors"
         >
-          <ArrowLeft className="h-5 w-5" />
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to ETO Requests
         </button>
-        <div className="flex flex-wrap min-w-0 items-center gap-3 flex-1">
-          <h1 className="text-2xl font-bold text-slate-900 break-words min-w-0">{etoLabel(eto)}</h1>
+        <div className="flex flex-wrap min-w-0 items-center gap-3">
+          <h1 className="text-2xl font-bold tracking-tight text-[#111D18] break-words min-w-0">{etoLabel(eto)}</h1>
           <StagePill stage={eto.stage} />
         </div>
+        <p className="text-xs text-[#5C6963]">
+          {[
+            eto.customerName,
+            eto.quoteNumber ? `Proposal ${eto.quoteNumber}` : null,
+            eto.entity,
+            eto.updatedAt ? `Updated ${format(new Date(eto.updatedAt), "MMM d, yyyy, h:mm a")}` : null,
+          ].filter(Boolean).join(" · ")}
+        </p>
       </div>
 
       {/* Stage progress bar */}
@@ -290,18 +323,18 @@ export default function EtoDetail({ id }: EtoDetailProps) {
       />
 
       {(eto.parentEtoRequestId || (eto.splitChildren?.length ?? 0) > 0) && (
-        <Card className="border-blue-200 bg-blue-50/40">
+        <Card className="border-[#00523D]/20 bg-[#00523D]/[0.04]">
           <CardContent className="py-4">
             <div className="flex items-start gap-3">
-              <GitBranch className="h-5 w-5 text-blue-600 mt-0.5 shrink-0" />
+              <GitBranch className="h-5 w-5 text-[#00523D] mt-0.5 shrink-0" />
               <div className="space-y-2 min-w-0">
-                <p className="text-sm font-semibold text-slate-800">Split Requests</p>
+                <p className="text-sm font-semibold text-[#111D18]">Split Requests</p>
                 {eto.parentEtoRequestId && eto.parentEtoNumber && (
-                  <p className="text-sm text-slate-600">
+                  <p className="text-sm text-[#4A5550]">
                     Split from{" "}
                     <Link
                       href={`/eto-requests/${eto.parentEtoRequestId}`}
-                      className="font-medium text-blue-700 hover:underline"
+                      className="font-medium text-[#00523D] hover:underline"
                     >
                       {eto.parentEtoNumber}
                     </Link>
@@ -313,7 +346,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
                       <Link
                         key={child.id}
                         href={`/eto-requests/${child.id}${child.recordKey ? `?recordKey=${encodeURIComponent(child.recordKey)}` : ""}`}
-                        className="inline-flex items-center gap-1 rounded-md border border-blue-200 bg-white px-2.5 py-1.5 text-sm font-medium text-blue-700 hover:bg-blue-50"
+                        className="inline-flex items-center gap-1 rounded-[5px] border border-[#00523D]/25 bg-white px-2.5 py-1.5 text-sm font-medium text-[#00523D] hover:bg-[#00523D]/5"
                       >
                         {child.etoNumber}
                         <StagePill stage={child.stage} className="text-[10px] !px-1.5 !py-0" />
@@ -332,27 +365,34 @@ export default function EtoDetail({ id }: EtoDetailProps) {
         <div className="lg:col-span-2 space-y-6">
           {/* Request Details */}
           <EditableRequestDetails
-            key={`${id}:${userRole}`}
+            key={`${id}:${userRole}:${eto.stage}`}
             eto={eto}
             etoId={id}
-            canEdit={!eto.archived && (userRole === "art" || userRole === "superuser")}
+            canEdit={
+              !eto.archived &&
+              (userRole === "art" ||
+                userRole === "superuser" ||
+                (userRole === "sales" && eto.stage === "draft"))
+            }
             onSaved={() => {
               qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
               void qc.refetchQueries({ queryKey: getListDetailChangesQueryKey(id) });
             }}
           />
 
-          <ArtReviewOutput
-            key={`art:${id}:${userRole}`}
-            eto={eto}
-            reviewStepDates={reviewStepDates}
-            canEdit={!eto.archived && (userRole === "art" || userRole === "superuser")}
-            onSaved={() => {
-              qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
-              qc.invalidateQueries({ queryKey: getListEtoRequestsQueryKey() });
-              qc.invalidateQueries({ queryKey: getListDetailChangesQueryKey(id) });
-            }}
-          />
+          {showArtOutput && (
+            <ArtReviewOutput
+              key={`art:${id}:${userRole}`}
+              eto={eto}
+              reviewStepDates={reviewStepDates}
+              canEdit={!eto.archived && (userRole === "art" || userRole === "superuser")}
+              onSaved={() => {
+                qc.invalidateQueries({ queryKey: getGetEtoRequestQueryKey(id) });
+                qc.invalidateQueries({ queryKey: getListEtoRequestsQueryKey() });
+                qc.invalidateQueries({ queryKey: getListDetailChangesQueryKey(id) });
+              }}
+            />
+          )}
 
           {/* Engineering Output */}
           {showEngOutput && engOutput && (
@@ -407,15 +447,10 @@ export default function EtoDetail({ id }: EtoDetailProps) {
 
           {/* Comments */}
           <Card>
-            <CardHeader>
-              <CardTitle className="text-base font-semibold text-slate-800 flex items-center gap-2">
-                <MessageSquare className="h-4 w-4" />
-                Comments
-                {comments && comments.length > 0 && (
-                  <span className="text-xs font-normal text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                    {comments.length}
-                  </span>
-                )}
+            <CardHeader className="border-b border-[#EEF0ED] pb-3.5 mb-4">
+              <CardTitle className="text-base font-semibold text-[#111D18] flex items-center gap-2">
+                <MessageSquare className="h-4 w-4 text-[#00523D]" />
+                Comments ({comments?.length ?? 0})
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -464,7 +499,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
                     onClick={handlePostComment}
                     disabled={!commentBody.trim() || commentPending}
                     size="sm"
-                    className="bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+                    className="bg-[#00523D] hover:bg-[#003D2D] text-white"
                   >
                     {commentPending && <Loader2 className="h-3 w-3 mr-1.5 animate-spin" />}
                     Post Comment
@@ -479,8 +514,8 @@ export default function EtoDetail({ id }: EtoDetailProps) {
         <div className="flex flex-col gap-6">
           {/* Workflow Actions */}
           <Card className="order-1">
-            <CardHeader>
-              <CardTitle className="text-base font-semibold text-slate-800">
+            <CardHeader className="border-b border-[#EEF0ED] pb-3.5 mb-4">
+              <CardTitle className="text-base font-semibold text-[#111D18]">
                 Workflow Actions
                 {eto.stage === "engineering-review" && <FieldHelp field="Workflow Actions" form="engineering" />}
                 {eto.stage === "production-review" && <FieldHelp field="Workflow Actions" form="production" />}
@@ -492,7 +527,22 @@ export default function EtoDetail({ id }: EtoDetailProps) {
                   {workflowError}
                 </div>
               )}
-              {eto.archived && <p className="text-sm text-slate-500">Archived ETOs have no workflow or split actions.</p>}
+              {eto.archived && (
+                <div className="space-y-3">
+                  <p className="text-sm text-slate-500">Archived ETOs have no workflow or split actions.</p>
+                  {eto.stage === "quoted" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="w-full border-[#00523D]/30 text-[#00523D] hover:bg-[#00523D]/5"
+                      onClick={handlePrintSummary}
+                    >
+                      <Printer className="h-4 w-4 mr-2" />
+                      Print ETO Request Summary
+                    </Button>
+                  )}
+                </div>
+              )}
               {me && !eto.archived && (
                 <WorkflowActions
                   key={id}
@@ -512,6 +562,7 @@ export default function EtoDetail({ id }: EtoDetailProps) {
                   isPending={transitionPending}
                   onSplit={handleSplit}
                   isSplitPending={splitPending}
+                  onPrintSummary={eto.stage === "quoted" ? handlePrintSummary : undefined}
                 />
               )}
             </CardContent>
@@ -542,16 +593,11 @@ export default function EtoDetail({ id }: EtoDetailProps) {
 
           {/* Attachments */}
           <Card className="order-2">
-            <CardHeader>
-              <CardTitle className="text-base font-semibold text-slate-800 flex items-center gap-2">
-                <Paperclip className="h-4 w-4" />
-                Attachments
+            <CardHeader className="border-b border-[#EEF0ED] pb-3.5 mb-4">
+              <CardTitle className="text-base font-semibold text-[#111D18] flex items-center gap-2">
+                <Paperclip className="h-4 w-4 text-[#00523D]" />
+                Attachments ({attachments?.length ?? 0})
                 <FieldHelp field="Attachments" form="request" />
-                {attachments && attachments.length > 0 && (
-                  <span className="text-xs font-normal text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                    {attachments.length}
-                  </span>
-                )}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -850,7 +896,7 @@ function AttachmentRow({
         <button
           onClick={handleOpen}
           disabled={busy}
-          className="shrink-0 text-slate-400 hover:text-[#1E3A5F] transition-colors disabled:opacity-50"
+          className="shrink-0 text-slate-400 hover:text-[#00523D] transition-colors disabled:opacity-50"
           title="Open in new tab"
         >
           {actionLoading === "open" ? (
@@ -864,7 +910,7 @@ function AttachmentRow({
         <button
           onClick={handleDownload}
           disabled={busy}
-          className="shrink-0 text-slate-400 hover:text-[#1E3A5F] transition-colors disabled:opacity-50"
+          className="shrink-0 text-slate-400 hover:text-[#00523D] transition-colors disabled:opacity-50"
           title="Download"
         >
           {actionLoading === "download" ? (
@@ -935,6 +981,7 @@ interface WorkflowActionsProps {
   isPending: boolean;
   onSplit: (count: number) => void;
   isSplitPending: boolean;
+  onPrintSummary?: () => void;
 }
 
 function WorkflowActions({
@@ -954,6 +1001,7 @@ function WorkflowActions({
   isPending,
   onSplit,
   isSplitPending,
+  onPrintSummary,
 }: WorkflowActionsProps) {
   const { stage } = eto;
 
@@ -1037,8 +1085,24 @@ function WorkflowActions({
     );
   }
 
-  if (stage === "quoted" && (isSuperUser || userRole === "sales" || userRole === "art")) {
-    stageActions = <QuotedActions onTransition={onTransition} isPending={isPending} />;
+  if (stage === "quoted") {
+    const canCloseProposal = isSuperUser || userRole === "sales" || userRole === "art";
+    stageActions = (
+      <div className="space-y-2">
+        {canCloseProposal && <QuotedActions onTransition={onTransition} isPending={isPending} />}
+        {onPrintSummary && (
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full border-[#00523D]/30 text-[#00523D] hover:bg-[#00523D]/5"
+            onClick={onPrintSummary}
+          >
+            <Printer className="h-4 w-4 mr-2" />
+            Print ETO Request Summary
+          </Button>
+        )}
+      </div>
+    );
   }
 
   if ((stage === "won" || stage === "lost" || stage === "closed") && (isSuperUser || userRole === "sales" || userRole === "art")) {
@@ -1138,7 +1202,7 @@ function ReopenActions({
         Re-open this request at the workflow stage it had before it was abandoned.
       </p>
       <Button
-        className="w-full bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+        className="w-full bg-[#00523D] hover:bg-[#003D2D] text-white"
         onClick={() => onTransition({ decision: "reopen" })}
         disabled={isPending}
       >
@@ -1154,7 +1218,7 @@ function ReopenActions({
 function DraftActions({ onTransition, isPending }: { onTransition: (d: TransitionInput) => void; isPending: boolean }) {
   return (
     <Button
-      className="w-full bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+      className="w-full bg-[#00523D] hover:bg-[#003D2D] text-white"
       onClick={() => onTransition({ decision: "submit" })}
       disabled={isPending}
     >
@@ -1407,7 +1471,7 @@ function ArtReviewActions({
           </Button>
           <Button
             size="sm"
-            className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
             disabled={(!schedule.dueDate && !validReviewDurations(reviewDurations, includeEngineering, includeProduction)) || (includeEngineering && !selectedAssignee) || (includeProduction && !selectedProductionAssignee) || isPending}
             onClick={() => onTransition({
               decision: "approve-engineering",
@@ -1448,7 +1512,7 @@ function ArtReviewActions({
           </Button>
           <Button
             size="sm"
-            className={`flex-1 text-white ${isDecline ? "bg-red-600 hover:bg-red-700" : "bg-[#1E3A5F] hover:bg-[#162d4a]"}`}
+            className={`flex-1 text-white ${isDecline ? "bg-red-600 hover:bg-red-700" : "bg-[#00523D] hover:bg-[#003D2D]"}`}
             disabled={!reason.trim() || isPending}
             onClick={() => onTransition({ decision: action, reason })}
           >
@@ -1478,7 +1542,7 @@ function EngineeringActions({ onTransition, isPending, includeProductionReview, 
     return (
       <div className="space-y-2">
         <Button
-          className="w-full bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+          className="w-full bg-[#00523D] hover:bg-[#003D2D] text-white"
           onClick={() => {
             setRiskScore(previousOutput?.riskScore ?? "");
             setRiskNotes(previousOutput?.riskNotes ?? "");
@@ -1524,7 +1588,7 @@ function EngineeringActions({ onTransition, isPending, includeProductionReview, 
           </Button>
           <Button
             size="sm"
-            className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
             disabled={!designHours.trim() || !Number.isFinite(Number(designHours)) || Number(designHours) <= 0 || Number(designHours) > 1_000_000 || !pnGuidance.trim() || !riskScore || (riskScore === "High" && !riskNotes.trim()) || isPending}
             onClick={() => onTransition({
               decision: "engineering-quote-ready",
@@ -1558,7 +1622,7 @@ function EngineeringActions({ onTransition, isPending, includeProductionReview, 
           </Button>
           <Button
             size="sm"
-            className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
             disabled={!reason.trim() || isPending}
             onClick={() => onTransition({ decision: "engineering-return-art", reason })}
           >
@@ -1594,7 +1658,7 @@ function ProductionActions({ onTransition, isPending, includeEngineeringReview, 
     return (
       <div className="space-y-2">
         <Button
-          className="w-full bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+          className="w-full bg-[#00523D] hover:bg-[#003D2D] text-white"
           onClick={() => {
             setRiskScore(previousOutput?.riskScore ?? "");
             setRiskNotes(previousOutput?.riskNotes ?? "");
@@ -1651,7 +1715,7 @@ function ProductionActions({ onTransition, isPending, includeEngineeringReview, 
           </Button>
           <Button
             size="sm"
-            className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
             disabled={!isCalculatorCurrency(procurementCostCurrency) || !isWholeMoney(procurementCost) || !validNonNegativeInput(procurementLeadTime) || !validNonNegativeInput(assemblyTimeHours) || Number(assemblyTimeHours) > 1_000_000 || !riskScore || (riskScore === "High" && !riskNotes.trim()) || isPending}
             onClick={() => {
               if (!isCalculatorCurrency(procurementCostCurrency)) return;
@@ -1690,7 +1754,7 @@ function ProductionActions({ onTransition, isPending, includeEngineeringReview, 
           </Button>
           <Button
             size="sm"
-            className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
             disabled={!reason.trim() || isPending}
             onClick={() => onTransition({ decision: "production-return-engineering", reason })}
           >
@@ -1747,10 +1811,10 @@ function ArtFinalActions({
     return (
       <div className="space-y-2">
         <Button
-          className="w-full bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+          className="w-full bg-[#00523D] hover:bg-[#003D2D] text-white"
           onClick={() => setAction("art-final-quote")}
         >
-          Generate Quote
+          Generate ETO Proposal
         </Button>
         <Button
           variant="outline"
@@ -1822,7 +1886,7 @@ function ArtFinalActions({
           <Label htmlFor="quote-description" required>Description</Label>
           <Textarea id="quote-description" data-testid="input-quote-description" value={quoteDescription}
             onChange={(e) => setQuoteDescriptionOverride(e.target.value)} rows={3} required />
-          {!quoteDescription.trim() && <p className="text-xs text-red-600">Description is required to generate a quote.</p>}
+          {!quoteDescription.trim() && <p className="text-xs text-red-600">Description is required to generate an ETO proposal.</p>}
         </div>
         <div className="space-y-1.5">
           <Label>Notes</Label>
@@ -1834,7 +1898,7 @@ function ArtFinalActions({
           </Button>
           <Button
             size="sm"
-            className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
             disabled={!isWholeMoney(marketPrice) || !marketLeadtime || !quoteDescription.trim() || isPending}
             onClick={() => onTransition({
               decision: "art-final-quote",
@@ -1846,7 +1910,7 @@ function ArtFinalActions({
             })}
           >
             {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
-            Generate Quote
+            Generate ETO Proposal
           </Button>
         </div>
       </div>
@@ -1876,7 +1940,7 @@ function ArtFinalActions({
           </Button>
           <Button
             size="sm"
-            className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+            className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
             disabled={!reason.trim() || isPending}
             onClick={() => onTransition({ decision: action, reason: reason.trim() })}
           >
@@ -1969,7 +2033,7 @@ function QuotedActions({ onTransition, isPending }: { onTransition: (d: Transiti
         </Button>
         <Button
           size="sm"
-          className={`flex-1 text-white ${isLoss ? "bg-red-600 hover:bg-red-700" : "bg-[#1E3A5F] hover:bg-[#162d4a]"}`}
+          className={`flex-1 text-white ${isLoss ? "bg-red-600 hover:bg-red-700" : "bg-[#00523D] hover:bg-[#003D2D]"}`}
           disabled={!reason.trim() || isPending}
           onClick={() => onTransition({
             decision: isLoss ? "mark-lost" : "quoted-return-art-final",
@@ -2001,14 +2065,14 @@ function ReturnToQuotedActions({
         className="w-full"
         onClick={() => setConfirming(true)}
       >
-        Return to Quoted
+        Return to Proposed
       </Button>
     );
   }
 
   return (
     <div className="space-y-3">
-      <Label required>Reason for Returning to Quoted</Label>
+      <Label required>Reason for Returning to Proposed</Label>
       <Textarea
         value={reason}
         onChange={(e) => setReason(e.target.value)}
@@ -2020,7 +2084,7 @@ function ReturnToQuotedActions({
         </Button>
         <Button
           size="sm"
-          className="flex-1 bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+          className="flex-1 bg-[#00523D] hover:bg-[#003D2D] text-white"
           disabled={!reason.trim() || isPending}
           onClick={() => onTransition({
             decision: "return-quoted",
@@ -2028,7 +2092,7 @@ function ReturnToQuotedActions({
           })}
         >
           {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />}
-          Return to Quoted
+          Return to Proposed
         </Button>
       </div>
     </div>
@@ -2140,10 +2204,10 @@ function EditableRequestDetails({
 
   return (
     <Card>
-      <CardHeader>
+      <CardHeader className="border-b border-[#EEF0ED] pb-3.5 mb-4">
         <div className="flex items-center justify-between">
           <div>
-            <CardTitle className="text-base font-semibold text-slate-800">Request Details</CardTitle>
+            <CardTitle className="text-base font-semibold text-[#111D18]">Request Details</CardTitle>
             <OutputAttribution label="Sales entered by" name={eto.submittedByName} enteredAt={eto.createdAt} />
           </div>
           {canEdit && !editing && (
@@ -2154,7 +2218,7 @@ function EditableRequestDetails({
           {editing && (
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="h-7" onClick={() => setEditing(false)} disabled={isPending}>Cancel</Button>
-              <Button size="sm" className="h-7 bg-[#1E3A5F] hover:bg-[#162d4a] text-white" onClick={handleSave} disabled={isPending}>
+              <Button size="sm" className="h-7 bg-[#00523D] hover:bg-[#003D2D] text-white" onClick={handleSave} disabled={isPending}>
                 {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />} Save
               </Button>
             </div>
@@ -2165,7 +2229,7 @@ function EditableRequestDetails({
         {!editing ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <DetailField label="Customer" value={eto.customerName} />
-            <DetailField label="Quote Number" value={eto.quoteNumber} />
+            <DetailField label="Proposal Number" value={eto.quoteNumber} />
             <DetailField label="Distributor" value={eto.distributor} />
             <DetailField label="Request Type" value={eto.requestType} />
             <DetailField label="System Type" value={eto.machineType} />
@@ -2199,7 +2263,7 @@ function EditableRequestDetails({
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1"><Label required>Customer Name</Label><Input {...f("customerName")} /></div>
-            <div className="space-y-1"><Label required>Quote Number</Label><Input {...f("quoteNumber")} /></div>
+            <div className="space-y-1"><Label required>Proposal Number</Label><Input {...f("quoteNumber")} /></div>
             <div className="space-y-1">
               <Label>Distributor</Label>
               <Select {...sel("distributor")}>
@@ -2385,7 +2449,7 @@ function EditableEngineeringOutput({
           {editing && (
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="h-7" onClick={() => setEditing(false)} disabled={isPending}>Cancel</Button>
-              <Button size="sm" className="h-7 bg-[#1E3A5F] hover:bg-[#162d4a] text-white" onClick={handleSave} disabled={isPending || !riskScore || (riskScore === "High" && !riskNotes.trim()) || (form.estimatedDesignHours !== "" && (!Number.isFinite(Number(form.estimatedDesignHours)) || Number(form.estimatedDesignHours) <= 0 || Number(form.estimatedDesignHours) > 1_000_000)) || (!!output.estimatedDesignHours && !form.estimatedDesignHours)}>
+              <Button size="sm" className="h-7 bg-[#00523D] hover:bg-[#003D2D] text-white" onClick={handleSave} disabled={isPending || !riskScore || (riskScore === "High" && !riskNotes.trim()) || (form.estimatedDesignHours !== "" && (!Number.isFinite(Number(form.estimatedDesignHours)) || Number(form.estimatedDesignHours) <= 0 || Number(form.estimatedDesignHours) > 1_000_000)) || (!!output.estimatedDesignHours && !form.estimatedDesignHours)}>
                 {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />} Save
               </Button>
             </div>
@@ -2536,7 +2600,7 @@ function EditableProductionOutput({
           {editing && (
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="h-7" onClick={() => setEditing(false)} disabled={isPending}>Cancel</Button>
-              <Button size="sm" className="h-7 bg-[#1E3A5F] hover:bg-[#162d4a] text-white" onClick={handleSave} disabled={isPending || !isCalculatorCurrency(form.procurementCostCurrency) || !isWholeMoney(form.procurementCost, output.procurementCost == null) || !riskScore || (riskScore === "High" && !riskNotes.trim()) || (output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined && !form.assemblyTimeHours.trim()) || Number(form.assemblyTimeHours) > 1_000_000 || [form.procurementCost, form.procurementLeadTime, form.assemblyTimeHours].some((value) => value !== "" && !validNonNegativeInput(value))}>
+              <Button size="sm" className="h-7 bg-[#00523D] hover:bg-[#003D2D] text-white" onClick={handleSave} disabled={isPending || !isCalculatorCurrency(form.procurementCostCurrency) || !isWholeMoney(form.procurementCost, output.procurementCost == null) || !riskScore || (riskScore === "High" && !riskNotes.trim()) || (output.assemblyTimeHours !== null && output.assemblyTimeHours !== undefined && !form.assemblyTimeHours.trim()) || Number(form.assemblyTimeHours) > 1_000_000 || [form.procurementCost, form.procurementLeadTime, form.assemblyTimeHours].some((value) => value !== "" && !validNonNegativeInput(value))}>
                 {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />} Save
               </Button>
             </div>
@@ -2671,7 +2735,7 @@ function EditableArtFinalOutput({
           {editing && (
             <div className="flex gap-2">
               <Button variant="outline" size="sm" className="h-7" onClick={() => setEditing(false)} disabled={isPending}>Cancel</Button>
-              <Button size="sm" className="h-7 bg-[#1E3A5F] hover:bg-[#162d4a] text-white" onClick={handleSave} disabled={isPending || !form.quoteDescription.trim()}>
+              <Button size="sm" className="h-7 bg-[#00523D] hover:bg-[#003D2D] text-white" onClick={handleSave} disabled={isPending || !form.quoteDescription.trim()}>
                 {isPending && <Loader2 className="h-3 w-3 mr-1 animate-spin" />} Save
               </Button>
             </div>
@@ -2683,7 +2747,7 @@ function EditableArtFinalOutput({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
             <DetailField label="Market Price" value={detailValue(output.marketPrice, value => formatMoney(value, output.marketPriceCurrency ?? "USD"))} />
             <DetailField label="Market Lead Time (weeks)" value={output.marketLeadtime} />
-            <DetailField label="Quote Description" value={output.quoteDescription} />
+            <DetailField label="ETO Description" value={output.quoteDescription} />
             <DetailField label="Notes" value={output.notes} />
             {!output.marketPrice && !output.marketLeadtime && !output.quoteDescription && !output.notes && (
               <p className="text-sm text-slate-400 sm:col-span-2">No output recorded yet.</p>

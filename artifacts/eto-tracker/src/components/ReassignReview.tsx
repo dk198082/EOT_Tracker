@@ -80,7 +80,7 @@ export function ReassignReview({ eto, department, disabled }: {
           </div>
           <DialogFooter>
             <Button variant="outline" className="border-slate-300 bg-white text-slate-900 hover:bg-slate-100" onClick={() => setOpen(false)} disabled={isPending}>Cancel</Button>
-            <Button className="bg-[#1E3A5F] text-white hover:bg-[#162d4a]" onClick={save} disabled={!selectedId || isLoading || isError || isPending}>{isPending ? "Saving…" : "Save Assignment"}</Button>
+            <Button className="bg-[#00523D] text-white hover:bg-[#003D2D]" onClick={save} disabled={!selectedId || isLoading || isError || isPending}>{isPending ? "Saving…" : "Save Assignment"}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

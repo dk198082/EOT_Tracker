@@ -8,14 +8,15 @@ import { ETO_GRID_COLUMNS, defaultGridPreferences, type GridColumn, type GridCol
 import { useEtoGridPreferences } from "@/hooks/use-eto-grid-preferences";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ClipboardList, Plus, X } from "lucide-react";
+import { ClipboardList, Plus, Search, X } from "lucide-react";
 
 const PAGE_SIZE = 50;
 const STAGES = [
   ["", "All stages"], ["draft", "Draft"], ["art-review", "ART Review"],
   ["engineering-review", "Engineering Review"], ["production-review", "Production Review"],
-  ["art-final-review", "ART Final Review"], ["quoted", "Quoted"], ["won", "Won"],
+  ["art-final-review", "ART Final Review"], ["quoted", "Proposed"], ["won", "Won"],
   ["declined", "Declined"], ["lost", "Lost"], ["abandoned", "Abandoned"],
 ];
 const SYSTEM_TYPES = ["ST", "SL", "Impact", "MFI", "HDVT", "Other"] as const;
@@ -51,6 +52,8 @@ export default function EtoList() {
     users.some(other => other.id !== user.id && other.name === user.name)
       ? `${user.name} (${user.email})` : user.name;
   const [filters, setFilters] = useState<Record<string, string>>({});
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [personalView, setPersonalView] = useState<PersonalView | "">(personalViewFromUrl);
   useEffect(() => {
     const syncReport = () => { setPersonalView(personalViewFromUrl()); setPage(1); };
@@ -80,8 +83,17 @@ export default function EtoList() {
     return () => clearTimeout(timer);
   }, [filters]);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const params: NonNullable<Parameters<typeof useListEtoRequests>[0]> = {
     page, limit: PAGE_SIZE, archive, columnFilters: debouncedFilters,
+    ...(debouncedSearch ? { search: debouncedSearch } : {}),
     ...(preferences.sort ? { sortBy: preferences.sort.column, sortDirection: preferences.sort.direction } : {}),
     ...(personalView ? { personalView } : {}),
     ...(stage ? { stage } : {}),
@@ -99,7 +111,7 @@ export default function EtoList() {
     onChange: (value: string) => setFilters(current => ({ ...current, [key]: value })),
   });
   const clearFilters = () => {
-    setFilters({}); setDebouncedFilters("{}"); setStage(""); setAssignee("");
+    setFilters({}); setDebouncedFilters("{}"); setSearch(""); setDebouncedSearch(""); setStage(""); setAssignee("");
     setArchive("active"); setOverdue(false); setSplitOnly(false); setSplitFamilyId(null); setPage(1);
     setPersonalView("");
     const url = new URL(window.location.href);
@@ -107,7 +119,7 @@ export default function EtoList() {
     window.history.replaceState(null, "", `${url.pathname}${url.search}`);
   };
   const items = data?.items ?? [];
-  const hasFilters = !!(Object.values(filters).some(Boolean) || personalView || stage || assignee || overdue || archive !== "active" || splitOnly || splitFamilyId);
+  const hasFilters = !!(search.trim() || Object.values(filters).some(Boolean) || personalView || stage || assignee || overdue || archive !== "active" || splitOnly || splitFamilyId);
   function changeLayout(next: GridPreferences) {
     const newlyHidden = next.hidden.filter(id => !preferences.hidden.includes(id));
     const keys = ETO_GRID_COLUMNS.filter(column => newlyHidden.includes(column.id) && !!filters[column.filter]).map(column => column.filter);
@@ -182,13 +194,34 @@ export default function EtoList() {
           <p className="mt-1 text-sm text-slate-500">{data ? `${data.total} requests` : ""} · Click column names to sort; use filter icons to filter</p>
         </div>
         {(me?.role === "sales" || me?.role === "superuser") && (
-          <Button onClick={() => navigate("/eto-requests/new")} className="bg-[#1E3A5F] text-white hover:bg-[#162d4a]">
+          <Button onClick={() => navigate("/eto-requests/new")} className="bg-[#00523D] text-white hover:bg-[#003D2D]">
             <Plus className="mr-2 h-4 w-4" />New Request
           </Button>
         )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-1 flex-wrap items-center gap-3">
+          <div className="relative w-full sm:w-80">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Input
+              type="text"
+              aria-label="Search all ETO request information"
+              placeholder="Search all ETO request info…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              className="h-9 bg-white pl-8 pr-8 text-sm"
+            />
+            {search && (
+              <button
+                type="button"
+                aria-label="Clear search"
+                onClick={() => { setSearch(""); setDebouncedSearch(""); setPage(1); }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-600"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
           <EtoGridColumnPicker preferences={preferences} onChange={changeLayout} onToggle={toggleColumn}
             onReset={() => { changeLayout(defaultGridPreferences()); setPage(1); }} />
           <label className="flex items-center gap-2 text-sm text-slate-600">Archive visibility
@@ -221,7 +254,7 @@ export default function EtoList() {
           <div className="overflow-x-auto">
             <table className="table-fixed text-sm" style={{ minWidth: "100%", width: visibleColumns.reduce((total, column) => total + widthOf(column), 0) }}>
               <colgroup>{visibleColumns.map(column => <col key={column.id} style={{ width: widthOf(column) }} />)}</colgroup>
-              <thead><tr className="border-b border-slate-200 bg-slate-50">
+              <thead><tr className="border-b border-slate-200 bg-[#F6F6F5]">
                 {visibleColumns.map(columnHeader)}
               </tr></thead>
               <tbody>
@@ -231,10 +264,10 @@ export default function EtoList() {
                     <ClipboardList className="mx-auto mb-3 h-8 w-8" />No ETO requests found.
                     {hasFilters && <div className="mt-3"><Button variant="outline" onClick={clearFilters}>Clear all filters</Button></div>}
                   </td></tr>
-                  : items.map(eto => <tr key={eto.id} className="cursor-pointer border-b border-slate-100 hover:bg-slate-50"
+                  : items.map(eto => <tr key={eto.id} className="cursor-pointer border-b border-slate-100 hover:bg-[#F5F6F4]/70"
                     onClick={() => navigate(`/eto-requests/${eto.id}${eto.recordKey ? `?recordKey=${encodeURIComponent(eto.recordKey)}` : ""}`)}>
                     {visibleColumns.map((column, index) => <td key={column.id} className="overflow-hidden px-4 py-3 text-slate-600">
-                      {index === 0 ? <Link className="block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      {index === 0 ? <Link className="block rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00523D]"
                         onClick={event => event.stopPropagation()} href={`/eto-requests/${eto.id}${eto.recordKey ? `?recordKey=${encodeURIComponent(eto.recordKey)}` : ""}`}>
                         <EtoGridCell eto={eto} column={column.id} />
                       </Link> : <EtoGridCell eto={eto} column={column.id} />}

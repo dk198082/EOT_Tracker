@@ -269,7 +269,7 @@ export function PriceCalculator({ etoId, canEdit, archived = false, quoteCurrenc
             })}
           </Tabs>
           {validExchangeRate(rate) && <p className="text-xs text-slate-500">Exchange rate: $1 = £{rate}. Converted costs are rounded to whole amounts before calculating totals.</p>}
-          <p className="text-xs text-slate-500">Generate Quote defaults to {quoteCurrency} based on this ETO’s entity. Switching tabs only changes this view.</p>
+          <p className="text-xs text-slate-500">Generate ETO Proposal defaults to {quoteCurrency} based on this ETO’s entity. Switching tabs only changes this view.</p>
           {canEdit && !archived && !loading && !loadErr && (
             <div className="flex justify-end gap-2 pt-3">
               {changed && (
@@ -281,7 +281,7 @@ export function PriceCalculator({ etoId, canEdit, archived = false, quoteCurrenc
                 type="button" size="sm" data-testid="button-save-price-calculator"
                 disabled={!valid || update.isPending || !(changed || unsaved)}
                 onClick={save}
-                className="bg-[#1E3A5F] hover:bg-[#162d4a] text-white"
+                className="bg-[#00523D] hover:bg-[#003D2D] text-white"
               >
                 {update.isPending ? "Saving…" : unsaved && !changed ? "Save to ETO" : "Save"}
               </Button>

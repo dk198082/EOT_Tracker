@@ -75,7 +75,7 @@ export function EmailNotificationSettings() {
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" disabled={savingType !== null} onClick={() => setAll(true)}
-          className="bg-[#1E3A5F] text-white hover:bg-[#162d4a]">
+          className="bg-[#00523D] text-white hover:bg-[#003D2D]">
           {savingType === "all-yes" ? "Saving…" : "Set all to Yes"}
         </Button>
         <Button type="button" variant="outline" disabled={savingType !== null} onClick={() => setAll(false)}
@@ -113,7 +113,7 @@ export function EmailNotificationSettings() {
                 aria-labelledby={`notification-${item.type}`}
                 disabled={savingType !== null}
                 onClick={() => toggle(item.type, !item.enabled)}
-                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 disabled:opacity-50 ${item.enabled ? "bg-[#1E3A5F]" : "bg-slate-300"}`}
+                className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00523D] focus-visible:ring-offset-2 disabled:opacity-50 ${item.enabled ? "bg-[#00523D]" : "bg-slate-300"}`}
               >
                 <span className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${item.enabled ? "translate-x-5" : "translate-x-0.5"}`} />
               </button>

@@ -23,7 +23,7 @@ export function EtoGridCell({ eto, column }: { eto: EtoRequest; column: GridColu
   const text = gridCellText(eto, column);
   return <div className="overflow-hidden text-ellipsis whitespace-nowrap" title={text}>
     {column === "stage" ? <StagePill stage={eto.stage} /> : column === "etoNumber"
-      ? <div className="flex items-center gap-2 font-medium text-[#1E3A5F]">
+      ? <div className="flex items-center gap-2 font-medium text-[#00523D]">
           <span className="shrink-0">{text}</span>
           {eto.source && <Badge variant="outline">{eto.archived ? "Archived" : "Active"} · {eto.source}</Badge>}
           {eto.overdue && <Badge className="border-red-200 bg-red-100 text-red-700">Overdue</Badge>}

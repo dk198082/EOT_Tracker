@@ -4,7 +4,7 @@ import { Download } from "lucide-react";
 // ── Colour palette ──────────────────────────────────────────────────────────
 const COLORS = {
   sales: { bg: "#FEF3C7", border: "#D97706", text: "#92400E", label: "#D97706" },
-  art: { bg: "#DBEAFE", border: "#1E3A5F", text: "#1E3A5F", label: "#1E40AF" },
+  art: { bg: "#DBEAFE", border: "#00523D", text: "#00523D", label: "#1E40AF" },
   engineering: { bg: "#D1FAE5", border: "#065F46", text: "#065F46", label: "#065F46" },
   production: { bg: "#EDE9FE", border: "#5B21B6", text: "#3B0764", label: "#5B21B6" },
   terminal: { bg: "#F1F5F9", border: "#475569", text: "#1E293B", label: "#475569" },
@@ -196,7 +196,7 @@ export default function WorkflowDiagram() {
         </div>
         <button
           onClick={handleDownload}
-          className="flex items-center gap-2 rounded-lg bg-[#1E3A5F] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#162d4a] transition-colors shrink-0"
+          className="flex items-center gap-2 rounded-lg bg-[#00523D] px-4 py-2.5 text-sm font-medium text-white hover:bg-[#003D2D] transition-colors shrink-0"
         >
           <Download className="h-4 w-4" />
           Download diagram
@@ -251,14 +251,14 @@ export default function WorkflowDiagram() {
           {/* Row 1 */}
           <StageNode x={left(COL1)} y={top(ROW1)} width={NW} height={NH} label="Draft" sublabel="Sales submits" role="sales" />
           <StageNode x={left(COL2)} y={top(ROW1)} width={NW} height={NH} label="ART Review" sublabel="Review & assign" role="art" />
-          <StageNode x={left(COL3)} y={top(ROW1)} width={NW} height={NH} label="Engineering" sublabel="Review & quote" role="engineering" />
+          <StageNode x={left(COL3)} y={top(ROW1)} width={NW} height={NH} label="Engineering" sublabel="Review & propose" role="engineering" />
 
           {/* Middle turnaround */}
           <StageNode x={left(COL4)} y={top(ROW_MID)} width={NW} height={NH} label="Production" sublabel="Approve or adjust" role="production" />
 
           {/* Row 2 */}
-          <StageNode x={left(COL3)} y={top(ROW2)} width={NW} height={NH} label="ART Final" sublabel="Issue quote" role="art" />
-          <StageNode x={left(COL2)} y={top(ROW2)} width={NW} height={NH} label="Quoted" sublabel="Sales/ART closes" role="sales" />
+          <StageNode x={left(COL3)} y={top(ROW2)} width={NW} height={NH} label="ART Final" sublabel="Issue proposal" role="art" />
+          <StageNode x={left(COL2)} y={top(ROW2)} width={NW} height={NH} label="Proposed" sublabel="Sales/ART closes" role="sales" />
 
           {/* Terminals */}
           <StageNode x={left(COL1, TERM_W)} y={top(ROW_WON)} width={TERM_W} height={NH} label="Won" role="terminal" />
@@ -345,7 +345,7 @@ export default function WorkflowDiagram() {
                     "engineering-quote-ready → Production",
                     "engineering-return-art → ART Review",
                   ],
-                  notes: "Engineering reviews and prepares quotes. Can return to ART if out of scope.",
+                  notes: "Engineering reviews and prepares proposals. Can return to ART if out of scope.",
                 },
                 {
                   stage: "Production",
@@ -362,15 +362,15 @@ export default function WorkflowDiagram() {
                   role: "art",
                   roleLabel: "ART",
                   decisions: [
-                    "art-final-quote → Quoted",
+                    "art-final-quote → Proposed",
                     "art-final-return-production → Production",
                     "art-final-return-engineering → Engineering",
                     "decline → Declined",
                   ],
-                  notes: "Final gate before quote issuance. Can return to Production, or to Engineering when Engineering Review was completed.",
+                  notes: "Final gate before proposal issuance. Can return to Production, or to Engineering when Engineering Review was completed.",
                 },
                 {
-                  stage: "Quoted",
+                  stage: "Proposed",
                   role: "sales",
                   roleLabel: "Sales / ART",
                   decisions: [

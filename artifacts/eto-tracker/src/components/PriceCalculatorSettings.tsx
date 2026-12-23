@@ -50,7 +50,7 @@ export function PriceCalculatorSettings() {
       await qc.invalidateQueries({
         predicate: (q) => typeof q.queryKey[0] === "string" && q.queryKey.join("/").includes("price-calculator"),
       });
-      toast({ title: "Price calculator settings updated", description: "Saved ETO percentages and issued quotes are unchanged." });
+      toast({ title: "Price calculator settings updated", description: "Saved ETO percentages and issued proposals are unchanged." });
     } catch (err: any) {
       const msg = err?.data?.error ?? err?.response?.data?.error ?? "Could not save defaults. Please try again.";
       setError(msg);
@@ -89,7 +89,7 @@ export function PriceCalculatorSettings() {
         {error && <p className="text-sm text-red-600" role="alert">{error}</p>}
         <div className="flex justify-end gap-2">
           {changed && <Button type="button" variant="outline" disabled={update.isPending} onClick={() => { setDraft(null); setError(null); }}>Discard changes</Button>}
-          <Button type="submit" disabled={!valid || !changed || update.isPending} className="bg-[#1E3A5F] hover:bg-[#162d4a] text-white">
+          <Button type="submit" disabled={!valid || !changed || update.isPending} className="bg-[#00523D] hover:bg-[#003D2D] text-white">
             {update.isPending ? "Saving…" : "Save defaults"}
           </Button>
         </div>
