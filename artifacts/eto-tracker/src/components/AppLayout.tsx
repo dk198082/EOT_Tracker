@@ -39,6 +39,9 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
   const { data: me, isLoading: isMeLoading, isError: isMeError } = useGetMe();
   const effectiveRole = me?.role ?? "";
   const canCreateRequest = effectiveRole === "sales" || effectiveRole === "superuser";
+  //sign out Hide 
+  const isEmbedded =
+    typeof window !== "undefined" && window.self !== window.top;
 
   const navItems = [
     dashboardNavItem,
@@ -208,6 +211,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
               {ROLE_LABELS[me?.role ?? ""] ?? me?.role ?? ""}
             </div>
           </div>
+          {!isEmbedded && (
           <button
             type="button"
             onClick={handleLogout}
@@ -217,6 +221,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           >
             <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" /><span className={collapsed ? "sr-only" : undefined}>Sign out</span>
           </button>
+          )}
         </div>
     </>
   );
