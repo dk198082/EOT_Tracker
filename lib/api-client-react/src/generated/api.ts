@@ -20,6 +20,7 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminConsoleUserSyncResult,
   ArtFinalOutput,
   ArtFinalOutputInput,
   AssemblyFormulaChange,
@@ -1105,6 +1106,77 @@ export const useSyncUser = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getSyncUserMutationOptions(options));
+    }
+
+export const getSyncAdminConsoleUsersUrl = () => {
+
+
+
+
+  return `/api/users/sync-admin-console`
+}
+
+/**
+ * @summary Add people assigned to ETO in the Admin Console who are not in ETO yet (admin only)
+ */
+export const syncAdminConsoleUsers = async ( options?: Parameters<typeof customFetch>[1]): Promise<AdminConsoleUserSyncResult> => {
+
+  return customFetch<AdminConsoleUserSyncResult>(getSyncAdminConsoleUsersUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+
+export const getSyncAdminConsoleUsersMutationOptions = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncAdminConsoleUsers>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof syncAdminConsoleUsers>>, TError,void, TContext> => {
+
+const mutationKey = ['syncAdminConsoleUsers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof syncAdminConsoleUsers>>, void> = () => {
+
+
+          return  syncAdminConsoleUsers(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type SyncAdminConsoleUsersMutationResult = NonNullable<Awaited<ReturnType<typeof syncAdminConsoleUsers>>>
+
+    export type SyncAdminConsoleUsersMutationError = ErrorType<void>
+
+    /**
+ * @summary Add people assigned to ETO in the Admin Console who are not in ETO yet (admin only)
+ */
+export const useSyncAdminConsoleUsers = <TError = ErrorType<void>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof syncAdminConsoleUsers>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof syncAdminConsoleUsers>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getSyncAdminConsoleUsersMutationOptions(options));
     }
 
 export const getUpdateUserRoleUrl = (id: number,) => {

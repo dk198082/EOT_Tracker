@@ -199,6 +199,15 @@ export const SyncUserResponse = zod.object({
 
 
 /**
+ * @summary Add people assigned to ETO in the Admin Console who are not in ETO yet (admin only)
+ */
+export const SyncAdminConsoleUsersResponse = zod.object({
+  "added": zod.array(zod.string()).describe('Names added to ETO with no role'),
+  "notLinked": zod.array(zod.string()).describe('Assigned in the Admin Console without a Microsoft Entra link, so they cannot sign in')
+})
+
+
+/**
  * @summary Update a user's role (admin only)
  */
 export const UpdateUserRoleParams = zod.object({

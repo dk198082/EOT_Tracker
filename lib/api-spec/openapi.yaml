@@ -250,6 +250,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
 
+  /users/sync-admin-console:
+    post:
+      operationId: syncAdminConsoleUsers
+      tags: [users]
+      summary: Add people assigned to ETO in the Admin Console who are not in ETO yet (admin only)
+      responses:
+        "200":
+          description: Result of the sync
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminConsoleUserSyncResult"
+        "403":
+          description: Admin access required
+        "503":
+          description: Admin Console unavailable
+
   /users/{id}/role:
     patch:
       operationId: updateUserRole
@@ -1538,6 +1555,21 @@ components:
         role:
           type: string
           description: "One of: none, sales, art, engineering, production, eng-prod (Eng/Prod), admin, superuser"
+
+    AdminConsoleUserSyncResult:
+      type: object
+      required: [added, notLinked]
+      properties:
+        added:
+          type: array
+          description: Names added to ETO with no role
+          items:
+            type: string
+        notLinked:
+          type: array
+          description: Assigned in the Admin Console without a Microsoft Entra link, so they cannot sign in
+          items:
+            type: string
 
     UserSyncInput:
       type: object

@@ -6,6 +6,7 @@
  * OpenAPI spec version: 0.1.0
  */
 
+export * from './adminConsoleUserSyncResult';
 export * from './artFinalOutput';
 export * from './artFinalOutputInput';
 export * from './artFinalOutputInputMarketPriceCurrency';

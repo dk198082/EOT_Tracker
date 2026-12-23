@@ -251,6 +251,13 @@ export interface UserRoleInput {
   role: string;
 }
 
+export interface AdminConsoleUserSyncResult {
+  /** Names added to ETO with no role */
+  added: string[];
+  /** Assigned in the Admin Console without a Microsoft Entra link, so they cannot sign in */
+  notLinked: string[];
+}
+
 export interface UserSyncInput {
   /** @minLength 1 */
   name: string;
